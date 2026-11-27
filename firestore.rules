@@ -1,0 +1,287 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Global Hardened Primitives ----
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && (
+        request.auth.token.phone_number != null ||
+        request.auth.token.email_verified == true
+      );
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.role == 'admin' ||
+        request.auth.token.admin == true ||
+        (request.auth.token.email == 'ankit.iitv@gmail.com' && request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isGuide() {
+      return isSignedIn() && (
+        request.auth.token.role == 'guide' ||
+        request.auth.token.guide == true ||
+        exists(/databases/$(database)/documents/guides/$(request.auth.uid))
+      );
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidConsent(c) {
+      return c is map
+        && c.keys().hasAll(['isOver18', 'acceptedDataUse', 'policyVersion', 'acceptedAt'])
+        && c.keys().hasOnly(['isOver18', 'acceptedDataUse', 'policyVersion', 'acceptedAt'])
+        && c.isOver18 == true
+        && c.acceptedDataUse == true
+        && c.policyVersion is string && c.policyVersion.size() >= 1 && c.policyVersion.size() <= 20
+        && c.acceptedAt is timestamp;
+    }
+
+    function isValidBirthPlace(bp) {
+      return bp is map
+        && bp.keys().hasAll(['city', 'state', 'country', 'lat', 'lng', 'source'])
+        && bp.keys().hasOnly(['city', 'state', 'country', 'lat', 'lng', 'source'])
+        && bp.city is string && bp.city.size() >= 1 && bp.city.size() <= 100
+        && bp.state is string && bp.state.size() <= 100
+        && bp.country is string && bp.country.size() >= 1 && bp.country.size() <= 60
+        && bp.lat is number && bp.lat >= -90 && bp.lat <= 90
+        && bp.lng is number && bp.lng >= -180 && bp.lng <= 180
+        && bp.source in ['cities', 'nominatim'];
+    }
+
+    function isValidContextAnswers(arr) {
+      return arr is list
+        && arr.size() == 3
+        && arr[0] is int && arr[0] >= 0 && arr[0] <= 10
+        && arr[1] is int && arr[1] >= 0 && arr[1] <= 10
+        && arr[2] is int && arr[2] >= 0 && arr[2] <= 10;
+    }
+
+    function isValidBirthTime(bt, confidence) {
+      return (confidence == 'unknown' && bt == null)
+        || (confidence in ['exact', 'approximate'] && bt is string && bt.size() == 5 && bt.matches('^[0-2][0-9]:[0-5][0-9]$'));
+    }
+
+    function isValidProfileFields(data) {
+      return data.keys().hasAll([
+          'name', 'birthDate', 'birthTime', 'timeConfidence',
+          'birthPlace', 'situation', 'contextAnswers', 'note'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && data.birthDate is string && data.birthDate.size() == 10 && data.birthDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.timeConfidence in ['exact', 'approximate', 'unknown']
+        && isValidBirthTime(data.birthTime, data.timeConfidence)
+        && isValidBirthPlace(data.birthPlace)
+        && data.situation in ['career', 'love', 'money', 'family', 'decision', 'stuck']
+        && isValidContextAnswers(data.contextAnswers)
+        && data.note is string && data.note.size() <= 90;
+    }
+
+    function isValidUser(data, uid) {
+      return data.keys().hasAll(['uid', 'phone', 'consent', 'onboardingCompleted', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'phone', 'name', 'birthDate', 'birthTime', 'timeConfidence',
+          'birthPlace', 'situation', 'contextAnswers', 'note',
+          'consent', 'onboardingCompleted', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == uid
+        && data.phone is string && data.phone.size() >= 8 && data.phone.size() <= 20 && data.phone.matches('^\\+[0-9]{7,19}$')
+        && isValidConsent(data.consent)
+        && data.onboardingCompleted is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (
+          data.onboardingCompleted == false
+          || isValidProfileFields(data)
+        )
+        && (!('name' in data) || (data.name is string && data.name.size() >= 1 && data.name.size() <= 60))
+        && (!('birthDate' in data) || (data.birthDate is string && data.birthDate.size() == 10 && data.birthDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+        && (!('timeConfidence' in data) || data.timeConfidence in ['exact', 'approximate', 'unknown'])
+        && (!('birthTime' in data) || ('timeConfidence' in data && isValidBirthTime(data.birthTime, data.timeConfidence)))
+        && (!('birthPlace' in data) || isValidBirthPlace(data.birthPlace))
+        && (!('situation' in data) || data.situation in ['career', 'love', 'money', 'family', 'decision', 'stuck'])
+        && (!('contextAnswers' in data) || isValidContextAnswers(data.contextAnswers))
+        && (!('note' in data) || (data.note is string && data.note.size() <= 90));
+    }
+
+    function isValidConsentLog(data, uid) {
+      return data.keys().hasAll(['uid', 'isOver18', 'acceptedDataUse', 'policyVersion', 'acceptedAt'])
+        && data.keys().hasOnly(['uid', 'isOver18', 'acceptedDataUse', 'policyVersion', 'acceptedAt'])
+        && data.uid is string && data.uid == uid
+        && data.isOver18 == true
+        && data.acceptedDataUse == true
+        && data.policyVersion is string && data.policyVersion.size() >= 1 && data.policyVersion.size() <= 20
+        && data.acceptedAt is timestamp;
+    }
+
+    function isValidUserSubRecord(data, uid) {
+      return data.keys().hasAll(['uid', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'createdAt', 'updatedAt', 'status'])
+        && data.uid is string && data.uid == uid
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp)
+        && (!('status' in data) || (data.status is string && data.status.size() >= 1 && data.status.size() <= 40));
+    }
+
+    function isValidCity(data) {
+      return data.keys().hasAll(['name', 'searchName', 'state', 'country', 'lat', 'lng'])
+        && data.keys().hasOnly(['name', 'searchName', 'state', 'country', 'lat', 'lng'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.searchName is string && data.searchName.size() >= 1 && data.searchName.size() <= 80
+        && data.state is string && data.state.size() >= 1 && data.state.size() <= 80
+        && data.country is string && data.country.size() >= 1 && data.country.size() <= 40
+        && data.lat is number && data.lat >= -90 && data.lat <= 90
+        && data.lng is number && data.lng >= -180 && data.lng <= 180;
+    }
+
+    // ---- /users/{uid} ----
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isGuide() || isAdmin());
+      allow list: if isGuide() || isAdmin();
+
+      allow create: if isValidId(uid)
+        && isOwner(uid)
+        && isValidUser(incoming(), uid)
+        && (request.auth.token.phone_number == null || incoming().phone == request.auth.token.phone_number)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().consent.acceptedAt == request.time;
+
+      allow update: if isValidId(uid)
+        && isValidUser(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().consent == existing().consent
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isOwner(uid)
+            && incoming().phone == existing().phone
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'birthDate', 'birthTime', 'timeConfidence',
+              'birthPlace', 'situation', 'contextAnswers', 'note',
+              'onboardingCompleted', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(uid) && (isOwner(uid) || isAdmin());
+
+      // Append-only DPDP consent log (deletable on Delete my data)
+      match /consentLogs/{logId} {
+        allow get: if isValidId(uid) && isValidId(logId) && (isOwner(uid) || isAdmin());
+        allow list: if isValidId(uid) && (isOwner(uid) || isAdmin()) && resource.data.uid == uid;
+        allow create: if isValidId(uid)
+          && isValidId(logId)
+          && isOwner(uid)
+          && isValidConsentLog(incoming(), uid)
+          && incoming().acceptedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(uid));
+        allow update: if false;
+        allow delete: if isValidId(uid) && isValidId(logId) && (isOwner(uid) || isAdmin());
+      }
+
+      // Owner-scoped subcollections (cleaned up on Delete my data)
+      match /dailyNotes/{noteId} {
+        allow get: if isValidId(uid) && isValidId(noteId) && (isOwner(uid) || isGuide() || isAdmin());
+        allow list: if isValidId(uid) && (isOwner(uid) || isGuide() || isAdmin()) && resource.data.uid == uid;
+        allow create: if isValidId(uid)
+          && isValidId(noteId)
+          && isOwner(uid)
+          && isValidUserSubRecord(incoming(), uid)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(uid));
+        allow update: if false;
+        allow delete: if isValidId(uid) && isValidId(noteId) && (isOwner(uid) || isAdmin());
+      }
+
+      match /plans/{planId} {
+        allow get: if isValidId(uid) && isValidId(planId) && (isOwner(uid) || isGuide() || isAdmin());
+        allow list: if isValidId(uid) && (isOwner(uid) || isGuide() || isAdmin()) && resource.data.uid == uid;
+        allow create: if isValidId(uid)
+          && isValidId(planId)
+          && (isOwner(uid) || isGuide() || isAdmin())
+          && isValidUserSubRecord(incoming(), uid)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(uid));
+        allow update: if isValidId(uid)
+          && isValidId(planId)
+          && isValidUserSubRecord(incoming(), uid)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin()
+            || (
+              isGuide()
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            )
+          );
+        allow delete: if isValidId(uid) && isValidId(planId) && (isOwner(uid) || isAdmin());
+      }
+
+      match /asks/{askId} {
+        allow get: if isValidId(uid) && isValidId(askId) && (isOwner(uid) || isGuide() || isAdmin());
+        allow list: if isValidId(uid) && (isOwner(uid) || isGuide() || isAdmin()) && resource.data.uid == uid;
+        allow create: if isValidId(uid)
+          && isValidId(askId)
+          && isOwner(uid)
+          && isValidUserSubRecord(incoming(), uid)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(uid));
+        allow update: if false;
+        allow delete: if isValidId(uid) && isValidId(askId) && (isOwner(uid) || isAdmin());
+      }
+    }
+
+    // ---- /cities/{cityId} ----
+    match /cities/{cityId} {
+      allow get: if isValidId(cityId) && isSignedIn();
+      allow list: if isSignedIn() && request.query.limit <= 20;
+      allow create: if isValidId(cityId) && isAdmin() && isValidCity(incoming());
+      allow update: if isValidId(cityId)
+        && isValidCity(incoming())
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'searchName', 'state', 'country', 'lat', 'lng']);
+      allow delete: if isValidId(cityId) && isAdmin();
+    }
+
+    // ---- Role Registry Fallbacks (Server/Console managed) ----
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list, write: if false;
+    }
+
+    match /guides/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list, write: if false;
+    }
+  }
+}

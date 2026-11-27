@@ -1,0 +1,192 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private Divtara user profile containing DPDP consent, birth details, situation, and context answers.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "phone": {
+          "type": "string",
+          "description": "Verified E.164 phone number from Firebase Auth",
+          "minLength": 8,
+          "maxLength": 20,
+          "pattern": "^\\+[0-9]{7,19}$"
+        },
+        "name": {
+          "type": "string",
+          "description": "User's preferred name",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "birthDate": {
+          "type": "string",
+          "description": "Birth date in YYYY-MM-DD format",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "maxLength": 10
+        },
+        "birthTime": {
+          "type": "string",
+          "description": "Birth time in HH:mm format or null if unknown",
+          "pattern": "^[0-2][0-9]:[0-5][0-9]$",
+          "maxLength": 5
+        },
+        "timeConfidence": {
+          "type": "string",
+          "description": "Confidence level for birth time",
+          "enum": ["exact", "approximate", "unknown"]
+        },
+        "birthPlace": {
+          "type": "object",
+          "description": "Normalized birth place with coordinates and source"
+        },
+        "situation": {
+          "type": "string",
+          "description": "Primary life area selected during onboarding",
+          "enum": ["career", "love", "money", "family", "decision", "stuck"]
+        },
+        "contextAnswers": {
+          "type": "array",
+          "description": "Bounded array of 3 selected context answer indices"
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional free-text context note",
+          "maxLength": 90
+        },
+        "consent": {
+          "type": "object",
+          "description": "Explicit DPDP consent record with server timestamp"
+        },
+        "onboardingCompleted": {
+          "type": "boolean",
+          "description": "Whether the user has completed onboarding and should land directly on Home"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp"
+        }
+      },
+      "required": ["uid", "phone", "consent", "onboardingCompleted", "createdAt", "updatedAt"]
+    },
+    "ConsentLog": {
+      "title": "ConsentLog",
+      "description": "Append-only DPDP consent audit entry stored under users/{uid}/consentLogs/{logId}.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "isOver18": {
+          "type": "boolean"
+        },
+        "acceptedDataUse": {
+          "type": "boolean"
+        },
+        "policyVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "acceptedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "isOver18", "acceptedDataUse", "policyVersion", "acceptedAt"]
+    },
+    "UserSubRecord": {
+      "title": "UserSubRecord",
+      "description": "Owner-scoped user sub-collection record (dailyNotes, plans, asks).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "createdAt"]
+    },
+    "City": {
+      "title": "City",
+      "description": "Seeded Indian city entry for place-of-birth autocomplete.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "searchName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "state": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "country": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "lat": {
+          "type": "number"
+        },
+        "lng": {
+          "type": "number"
+        }
+      },
+      "required": ["name", "searchName", "state", "country", "lat", "lng"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": {"$ref": "#/entities/UserProfile"},
+      "description": "Private user profile, DPDP consent, birth details, situation, and context."
+    },
+    "/users/{uid}/consentLogs/{logId}": {
+      "schema": {"$ref": "#/entities/ConsentLog"},
+      "description": "Append-only DPDP consent log entries for the user."
+    },
+    "/users/{uid}/dailyNotes/{noteId}": {
+      "schema": {"$ref": "#/entities/UserSubRecord"},
+      "description": "User-scoped daily notes sub-collection."
+    },
+    "/users/{uid}/plans/{planId}": {
+      "schema": {"$ref": "#/entities/UserSubRecord"},
+      "description": "User-scoped plans sub-collection."
+    },
+    "/users/{uid}/asks/{askId}": {
+      "schema": {"$ref": "#/entities/UserSubRecord"},
+      "description": "User-scoped Ask Divtara cache sub-collection."
+    },
+    "/cities/{cityId}": {
+      "schema": {"$ref": "#/entities/City"},
+      "description": "Seeded Indian cities catalog for birth place autocomplete."
+    }
+  }
+}

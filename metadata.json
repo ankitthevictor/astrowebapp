@@ -1,0 +1,6 @@
+{
+  "name": "Divtara Astro",
+  "description": "Clear guidance for your next step. Astrology, expert-designed plans and a real guide, in one place.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

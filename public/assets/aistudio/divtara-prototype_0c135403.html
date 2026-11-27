@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1C1F4D">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Divtara Astro: app prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Serif:wght@400;500;600&family=Noto+Serif+Devanagari:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#1C1F4D; --ink2:#2A2E78; --mut:#5A5D86; --mut2:#8A8DB0; --line:#E6E2D6; --bg:#F6F4EE; --card:#FFFFFF;
+  --gold:#F2A93B; --gold-ink:#8A4A0A; --gold-soft:#FEF3DD; --blush:#F4C9B8; --soft:#EEF0FA; --green:#2E8B57; --green-soft:#E3F4EA; --red:#B4412F;
+  --serif:'Noto Serif','Noto Serif Devanagari',Georgia,serif; --sans:'Inter',system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{font-family:var(--sans);background:linear-gradient(160deg,#E9ECF7,#F4EFE6);color:var(--ink);-webkit-font-smoothing:antialiased;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;text-align:inherit}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ink2);outline-offset:2px}
+/* layout: web app on desktop, full-screen app on phones */
+.app{height:100vh;height:100dvh;display:grid;grid-template-columns:256px minmax(0,1fr);background:var(--bg)}
+.app[data-mode=flow]{grid-template-columns:1fr}
+.app[data-mode=flow] .side{display:none}
+.side{background:linear-gradient(185deg,#12143A,#1C1F4D 60%,#2A2E78);color:#fff;padding:26px 14px 18px;display:flex;flex-direction:column;gap:4px;min-height:0;overflow:auto}
+.side .brand{display:flex;align-items:center;gap:11px;padding:0 10px 22px}
+.side .brand svg{width:40px;height:40px;color:#fff}
+.side .brand b{font-family:var(--serif);font-weight:500;font-size:21px;letter-spacing:.04em;display:block;line-height:1.1}
+.side .brand span{font-size:11.5px;color:var(--blush)}
+.side .nv{display:flex;align-items:center;gap:13px;padding:12px 14px;border-radius:13px;font-size:14.5px;font-weight:500;color:#C9CCE8;transition:.15s;width:100%}
+.side .nv .ic{width:21px;height:21px}
+.side .nv:hover{background:rgba(255,255,255,.07);color:#fff}
+.side .nv[aria-current=true]{background:rgba(255,255,255,.13);color:#fff;font-weight:600}
+.side .sp{flex:1}
+.side .me{display:flex;align-items:center;gap:11px;padding:12px;border-radius:14px;background:rgba(255,255,255,.07);width:100%}
+.side .me .av{width:38px;height:38px;font-size:14px}
+.side .me b{font-size:14px;display:block}.side .me span{font-size:11.5px;color:#C9CCE8}
+.side .streak{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-radius:14px;background:rgba(242,169,59,.14);color:#FFD9A0;font-size:13px;font-weight:600;margin-bottom:10px;width:100%}
+.main{position:relative;min-width:0;min-height:0}
+.screen{position:absolute;inset:0;overflow:hidden;background:var(--bg);isolation:isolate}
+.app[data-mode=flow] .screen{background:linear-gradient(160deg,#14163A,#2A2E78 55%,#3B2F70)}
+.flow{min-height:100%;background:var(--bg);position:relative}
+.view>.hdr>*,.view>.pgt,.view>.sec,.view>.h2{max-width:1000px;margin-left:auto;margin-right:auto}
+.demop{display:none;position:fixed;z-index:300;right:14px;bottom:58px;width:330px;max-height:82vh;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:20px;padding:16px;box-shadow:0 24px 70px rgba(28,31,77,.35)}
+.demop.open{display:block}
+.demop .info{margin-top:12px}
+.jbtn{display:block;position:fixed;z-index:301;right:14px;bottom:14px;height:36px;padding:0 16px;border-radius:99px;background:var(--ink);color:#fff;border:0;font-size:12px;font-weight:700;letter-spacing:.06em;box-shadow:0 8px 24px rgba(28,31,77,.35)}
+.dbrand{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.dbrand svg{width:38px;height:38px;color:var(--ink)}
+.dbrand b{font-family:var(--serif);font-weight:500;font-size:19px;letter-spacing:.06em;display:block}
+.dbrand span{font-family:var(--serif);font-size:11px;color:var(--gold-ink)}
+.dlbl{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold-ink);font-weight:700;margin:2px 0 6px}
+.dock button.st{display:grid;grid-template-columns:24px 1fr auto;gap:9px;align-items:center;padding:8px 10px;border-radius:11px;font-size:13px;color:var(--mut);transition:.15s}
+.dock button.st i{font-style:normal;width:24px;height:24px;border-radius:50%;border:1px solid #C9CCE0;display:grid;place-items:center;font-size:11px;background:#fff}
+.dock button.st em{font-style:normal;font-size:11.5px;color:var(--gold-ink);font-weight:600}
+.dock button.st:hover{background:rgba(28,31,77,.06)}
+.dock button.st[aria-current=true]{color:var(--ink);background:#fff;box-shadow:0 2px 10px rgba(28,31,77,.1);font-weight:600}
+.dock button.st[aria-current=true] i{background:var(--ink);color:#fff;border-color:var(--ink)}
+.dnote{font-size:10.5px;line-height:1.5;color:var(--mut);margin-top:12px}
+.info .bx{background:#fff;border:1px solid var(--line);border-radius:14px;padding:13px 15px;box-shadow:0 2px 10px rgba(28,31,77,.05)}
+.info .k{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold-ink);font-weight:700;margin-bottom:4px}
+.info .pc{font-family:var(--serif);font-size:26px;line-height:1.1}
+.info p{font-size:13px;line-height:1.5;color:var(--mut)}
+.nav2{display:flex;gap:8px}
+.nav2 button{flex:1;padding:10px;border-radius:12px;background:#fff;border:1px solid var(--line);font-size:13px;font-weight:600;text-align:center}
+.nav2 button:disabled{opacity:.4;cursor:default}
+/* app */
+.view{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;padding-bottom:84px}
+.view.notab{padding-bottom:20px}
+.view::-webkit-scrollbar{display:none}
+.fade{animation:fade .35s ease both}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.hdr{background:linear-gradient(160deg,#1C1F4D,#2A2E78);color:#fff;padding:54px 20px 22px;border-radius:0 0 28px 28px}
+.hdr .row{display:flex;justify-content:space-between;align-items:center}
+.hi{font-size:13px;opacity:.8}
+.name{font-family:var(--serif);font-size:25px;margin-top:2px}
+.av{width:42px;height:42px;border-radius:50%;background:linear-gradient(135deg,#F4C9B8,#E8A58A);color:var(--ink);display:grid;place-items:center;font-weight:700;font-size:15px;flex:none}
+.pgt{padding:56px 20px 8px}
+.pgt h1{font-family:var(--serif);font-weight:500;font-size:26px;line-height:1.2}
+.pgt p{color:var(--mut);font-size:14px;margin-top:4px}
+.sec{padding:0 16px;display:grid;gap:12px;margin-top:14px}
+.h2{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--mut);font-weight:700;padding:6px 20px 0;margin-top:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;box-shadow:0 2px 12px rgba(28,31,77,.05)}
+.card.gold{background:var(--gold-soft);border-color:#F3D9A4}
+.card.ink{background:var(--ink);color:#fff;border-color:var(--ink)}
+.card.green{background:var(--green-soft);border-color:#BFE3CE}
+.ct{font-weight:600;font-size:16px;line-height:1.35}
+.cs{font-size:13.5px;line-height:1.5;color:var(--mut);margin-top:4px}
+.card.ink .cs{color:#C9CCE8}
+.big{font-family:var(--serif);font-size:21px;line-height:1.3;font-weight:500}
+.btn{display:block;width:100%;padding:15px 18px;border-radius:15px;font-weight:600;font-size:15.5px;text-align:center;background:var(--ink);color:#fff;transition:transform .12s,opacity .2s;min-height:50px}
+.btn:active{transform:scale(.985)}
+.btn.gold{background:var(--gold);color:var(--ink)}
+.btn.line{background:#fff;border:1.5px solid var(--ink);color:var(--ink)}
+.btn.soft{background:var(--soft);color:var(--ink)}
+.btn small{display:block;font-weight:400;font-size:12px;opacity:.85;margin-top:2px}
+.btn:disabled{opacity:.45;cursor:default}
+.lnk{font-size:13.5px;font-weight:600;color:var(--ink2);text-decoration:underline;text-underline-offset:3px;padding:6px 0;display:inline-block}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:5px 10px;border-radius:99px;background:var(--soft);color:var(--ink);font-weight:500}
+.chip.g{background:var(--gold-soft);color:var(--gold-ink)}.chip.ok{background:var(--green-soft);color:var(--green)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.ic{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.li{display:grid;grid-template-columns:42px 1fr auto;gap:12px;align-items:center;padding:14px 16px;width:100%}
+.li .ib{width:42px;height:42px;border-radius:13px;background:var(--soft);display:grid;place-items:center;color:var(--ink)}
+.li b{font-size:15px;font-weight:600;display:block}.li span.d{font-size:12.5px;color:var(--mut);display:block;margin-top:1px;line-height:1.4}
+.li .pr{font-weight:700;font-size:14px;text-align:right}
+.li + .li{border-top:1px solid var(--line)}
+.lst{padding:0;overflow:hidden}
+.prog{height:8px;border-radius:8px;background:#E8E6F2;overflow:hidden}.prog i{display:block;height:100%;border-radius:8px;background:var(--ink)}
+.prog.gd i{background:var(--gold)}
+.lockbox{position:relative;border-radius:16px;overflow:hidden;background:var(--soft);padding:14px}
+.lockbox .gh{filter:blur(4px);opacity:.6;display:grid;gap:8px}.lockbox .gh i{height:12px;border-radius:6px;background:#B7BBDD;display:block}
+.lockbox .vl{position:absolute;inset:0;display:grid;place-items:center;font-weight:600;font-size:14px}
+.lockbox .vl span{background:#fff;padding:8px 14px;border-radius:99px;box-shadow:0 2px 10px rgba(28,31,77,.15);display:flex;gap:7px;align-items:center}
+.step{display:grid;grid-template-columns:30px 1fr;gap:12px;align-items:start;width:100%;padding:12px 0}
+.step + .step{border-top:1px solid var(--line)}
+.step .cb{width:28px;height:28px;border-radius:9px;border:2px solid #B7BBDD;display:grid;place-items:center;color:#fff;transition:.2s}
+.step[aria-pressed=true] .cb{background:var(--green);border-color:var(--green)}
+.step .cb .ic{width:16px;height:16px;stroke-width:3;opacity:0}.step[aria-pressed=true] .cb .ic{opacity:1}
+.step b{font-size:15px;font-weight:600;line-height:1.35;display:block}.step em{font-style:normal;font-size:11.5px;font-weight:700;color:var(--gold-ink);text-transform:uppercase;letter-spacing:.06em}
+.step[aria-pressed=true] b{color:var(--mut);text-decoration:line-through}
+.months{display:grid;grid-template-columns:repeat(12,1fr);gap:3px;margin-top:10px}
+.months i{height:38px;border-radius:7px;display:block}
+.months .r{background:#CDD0EA}.months .b{background:#F4C9B8}.months .c{background:var(--gold)}.months .m{background:var(--ink)}
+.mlab{display:grid;grid-template-columns:repeat(12,1fr);gap:3px;font-size:10px;color:var(--mut);text-align:center;margin-top:4px}
+.legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px;font-size:11.5px;color:var(--mut)}.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+.winbox{position:relative}
+.winbox .ring{position:absolute;top:-6px;height:50px;border:2px solid var(--ink);border-radius:10px;left:calc(33.33% + 1px);width:calc(25% - 3px);pointer-events:none}
+.tabs{position:absolute;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);background:rgba(255,255,255,.96);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:8px 8px 20px;z-index:20}
+.tabs button{display:grid;gap:3px;justify-items:center;font-size:11px;color:var(--mut2);padding:6px 0;font-weight:500;min-height:48px;text-align:center}
+.tabs button[aria-current=true]{color:var(--ink);font-weight:700}
+.tabs button[aria-current=true] .ic{stroke-width:2.2}
+.tabs .ic{width:23px;height:23px}
+.tabs .dot{position:relative}.tabs .dot::after{content:"";position:absolute;right:-3px;top:-1px;width:9px;height:9px;border-radius:50%;background:var(--gold);border:2px solid #fff}
+/* forms */
+.fld{display:grid;gap:6px;margin-top:14px}
+.fld label{font-size:12.5px;font-weight:600;color:var(--mut)}
+.inp{width:100%;padding:14px 15px;border-radius:14px;border:1.5px solid var(--line);background:#fff;font:inherit;font-size:16px;color:var(--ink);min-height:50px}
+.inp:focus{border-color:var(--ink2)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.tile{padding:14px;border-radius:16px;background:#fff;border:1.5px solid var(--line);display:grid;gap:8px;font-weight:600;font-size:14.5px;transition:.15s;min-height:84px;align-content:space-between}
+.tile .ic{width:26px;height:26px;color:var(--ink2)}
+.tile[aria-pressed=true]{border-color:var(--ink);background:var(--soft);box-shadow:0 0 0 1px var(--ink)}
+.opts{display:flex;flex-wrap:wrap;gap:7px}
+.opt{padding:9px 14px;border-radius:99px;font-size:13.5px;background:#fff;border:1.5px solid var(--line);font-weight:500;min-height:40px}
+.opt[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.q{margin-top:14px}.ql{font-size:13px;color:var(--mut);margin-bottom:6px;font-weight:600}
+.stp{display:flex;gap:6px;margin:0 0 12px}.stp i{flex:1;height:5px;border-radius:5px;background:#DCD9EA}.stp i.d{background:var(--ink)}
+.sth{padding:calc(env(safe-area-inset-top,0px) + 28px) 20px 0}
+.stxt{font-size:12.5px;color:var(--mut);font-weight:600}
+.fixed{position:sticky;bottom:0;padding:14px 16px 20px;background:linear-gradient(180deg,rgba(246,244,238,0),var(--bg) 30%);display:grid;gap:8px}
+.back{display:inline-flex;align-items:center;gap:4px;font-size:14px;font-weight:600;color:var(--ink2);padding:8px 0}
+.back .ic{width:18px;height:18px}
+/* welcome */
+.wl{background:linear-gradient(170deg,#1C1F4D 0%,#2A2E78 100%);color:#fff;padding:70px 24px 28px;border-radius:0 0 34px 34px}
+.wl .lg{display:flex;align-items:center;gap:12px}
+.wl .lg svg{width:48px;height:48px;color:#fff}
+.wl .lg b{font-family:var(--serif);font-weight:500;font-size:24px;letter-spacing:.06em;display:block}
+.wl .lg span{font-family:var(--serif);font-size:12px;color:var(--blush)}
+.wl h1{font-family:var(--serif);font-weight:500;font-size:30px;line-height:1.22;margin-top:30px}
+.wl p{color:#C9CCE8;font-size:15px;line-height:1.5;margin-top:10px}
+.vp{display:grid;grid-template-columns:44px 1fr;gap:14px;align-items:center;padding:12px 0}
+.vp .ib{width:44px;height:44px;border-radius:14px;background:var(--soft);display:grid;place-items:center;color:var(--ink)}
+.vp b{font-size:15px;display:block}.vp span{font-size:13px;color:var(--mut)}
+/* overlays */
+.overlay{position:absolute;inset:0;background:var(--bg);z-index:40;overflow-y:auto;scrollbar-width:none;transform:translateX(100%);transition:transform .38s cubic-bezier(.2,.8,.2,1);visibility:hidden}
+.overlay.on{transform:none;visibility:visible}
+.overlay::-webkit-scrollbar{display:none}
+.ovtop{padding:52px 16px 4px;display:flex;align-items:center;justify-content:space-between}
+.sheetw{position:absolute;inset:0;z-index:60;background:rgba(14,16,48,.45);opacity:0;visibility:hidden;transition:.3s;display:flex;align-items:flex-end}
+.sheetw.on{opacity:1;visibility:visible}
+.sheet{width:100%;background:#fff;border-radius:26px 26px 0 0;padding:10px 18px 24px;transform:translateY(100%);transition:transform .38s cubic-bezier(.2,.8,.2,1)}
+.sheetw.on .sheet{transform:none}
+.grab{width:42px;height:4px;border-radius:4px;background:#D9D6E6;margin:0 auto 14px}
+.meth{display:flex;align-items:center;gap:12px;padding:13px;border:1.5px solid var(--line);border-radius:14px;width:100%;margin-top:8px;font-weight:600;font-size:14.5px}
+.meth[aria-pressed=true]{border-color:var(--ink);background:var(--soft)}
+.rad{width:18px;height:18px;border-radius:50%;border:2px solid #B7BBDD;margin-left:auto}.meth[aria-pressed=true] .rad{border:5px solid var(--ink)}
+.spin{width:44px;height:44px;border-radius:50%;border:4px solid #E4E2F0;border-top-color:var(--ink);animation:sp .8s linear infinite;margin:26px auto}
+@keyframes sp{to{transform:rotate(360deg)}}
+.okc{width:64px;height:64px;margin:20px auto 10px}.okc circle{fill:none;stroke:var(--green);stroke-width:4;stroke-dasharray:190;stroke-dashoffset:190;animation:dr .6s forwards}.okc path{fill:none;stroke:var(--green);stroke-width:5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:50;stroke-dashoffset:50;animation:dr .4s .5s forwards}
+@keyframes dr{to{stroke-dashoffset:0}}
+.toast{position:absolute;left:14px;right:14px;top:52px;z-index:90;background:var(--ink);color:#fff;border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.4;display:flex;gap:10px;align-items:center;transform:translateY(-200%);opacity:0;transition:.45s cubic-bezier(.2,.9,.3,1);box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.toast.show{transform:none;opacity:1}
+.call{background:linear-gradient(170deg,#1C1F4D,#14163a);color:#fff;min-height:100%}
+.pulse{width:120px;height:120px;border-radius:50%;margin:30px auto 14px;display:grid;place-items:center;background:linear-gradient(135deg,#F4C9B8,#E8A58A);color:var(--ink);font-family:var(--serif);font-size:38px;font-weight:600;box-shadow:0 0 0 0 rgba(244,201,184,.5);animation:pu 2s infinite}
+@keyframes pu{70%{box-shadow:0 0 0 28px rgba(244,201,184,0)}100%{box-shadow:0 0 0 0 rgba(244,201,184,0)}}
+.cbtn{width:62px;height:62px;border-radius:50%;background:rgba(255,255,255,.14);display:grid;place-items:center;color:#fff;margin:0 auto}
+.cbtn.end{background:var(--red)}
+.cl{font-size:12px;text-align:center;margin-top:6px;color:#C9CCE8}
+.wam{background:#fff;border:1px solid var(--line);border-radius:5px 16px 16px 16px;padding:11px 13px;font-size:14px;line-height:1.5;max-width:90%}
+.wam.me{background:var(--ink);color:#fff;border-color:var(--ink);border-radius:16px 5px 16px 16px;align-self:flex-end}
+.timeline{display:grid;gap:0}
+.tl{display:grid;grid-template-columns:62px 1fr;gap:12px;padding:10px 0}
+.tl + .tl{border-top:1px dashed var(--line)}
+.tl .dt{font-weight:700;font-size:13px;color:var(--gold-ink)}
+.tl b{font-size:14.5px;display:block}.tl span{font-size:12.5px;color:var(--mut);line-height:1.4}
+.ring2{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--green) var(--p,0%),#E4E2F0 0);flex:none}
+.ring2 i{width:46px;height:46px;border-radius:50%;background:#fff;display:grid;place-items:center;font-style:normal;font-weight:700;font-size:13px}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:30px;background:transparent}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:6px;background:linear-gradient(90deg,#F4C9B8,var(--gold))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:var(--ink);margin-top:-10px;box-shadow:0 0 0 4px rgba(28,31,77,.15)}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:8px}
+.cal span{font-size:10.5px;color:var(--mut);text-align:center}
+.cal button{aspect-ratio:1;border-radius:9px;font-size:12.5px;background:#fff;border:1px solid var(--line);display:grid;place-items:center;text-align:center}
+.cal button.g{background:var(--green-soft);border-color:#BFE3CE;color:var(--green);font-weight:700}
+.cal button.p{background:var(--gold-soft);border-color:#F3D9A4;color:var(--gold-ink);font-weight:700}
+.cal button[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:1px}
+.cal button:disabled{opacity:0}
+.ribbon{display:flex;gap:4px;align-items:flex-end;height:130px;margin-top:8px}
+.ribbon button{flex:1;border-radius:6px 6px 2px 2px}
+.ribbon button[aria-pressed=true]{outline:2px solid var(--ink)}
+.ly{display:grid;grid-template-columns:40px 1fr;gap:12px;padding:14px}
+.ly .n{width:36px;height:36px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-weight:700}
+.ly b{font-size:15.5px;display:block}.ly p{font-size:13px;color:var(--mut);line-height:1.5;margin-top:2px}
+.cn{width:2px;height:16px;background:var(--ink);opacity:.25;margin-left:33px}
+.sun{height:150px;border-radius:0 0 28px 28px;background:linear-gradient(180deg,#F2C9A0,#E9A27A 60%,#C2653F);position:relative;overflow:hidden}
+.sun svg{position:absolute;left:0;bottom:0;width:100%}
+.wf{display:flex;gap:2.5px;align-items:center;height:32px;flex:1}.wf i{flex:1;border-radius:3px;background:#C9CCE0;height:var(--h)}.wf i.p{background:var(--ink)}
+.play{width:46px;height:46px;border-radius:50%;background:var(--ink);display:grid;place-items:center;flex:none}
+.play svg{width:20px;height:20px;fill:#fff}
+.flame{display:inline-flex;align-items:center;gap:5px;font-weight:700;font-size:13px;color:#C2410C;background:#FFEDD5;padding:5px 10px;border-radius:99px}
+.flame svg{width:16px;height:16px;fill:#F97316;stroke:none}
+.wk{max-width:430px;display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:12px}
+.wk div{text-align:center;font-size:10.5px;color:var(--mut);font-weight:600}
+.wk i{display:grid;place-items:center;width:100%;aspect-ratio:1;border-radius:50%;background:#EDEBF5;margin-bottom:4px;color:#fff}
+.wk i.d{background:var(--gold)}.wk i.t{background:#fff;border:2px dashed var(--ink)}.wk i.d svg{width:14px;height:14px;stroke-width:3}
+.wk i.tn{background:var(--gold);border:0;animation:pop .5s}
+@keyframes pop{0%{transform:scale(.4)}70%{transform:scale(1.2)}100%{transform:scale(1)}}
+.mood{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}
+.mood button{padding:18px 6px;border-radius:18px;background:#fff;border:1.5px solid var(--line);text-align:center;font-weight:600;font-size:14px;display:grid;gap:6px;justify-items:center;transition:.15s}
+.mood button b{font-size:30px;line-height:1}
+.mood button:active{transform:scale(.96)}.mood button[aria-pressed=true]{border-color:var(--ink);background:var(--soft)}
+.dcard{height:300px;border-radius:26px;background:linear-gradient(160deg,#1C1F4D,#2A2E78 60%,#3B2F70);color:#fff;display:grid;place-items:center;text-align:center;padding:24px;position:relative;overflow:hidden;box-shadow:0 14px 34px rgba(28,31,77,.3);width:100%}
+.dcard svg.lg{width:84px;height:84px;color:#F4C9B8;opacity:.9}
+.dcard .tap{position:absolute;bottom:18px;left:0;right:0;font-size:13px;color:#C9CCE8}
+.dcard.rev{background:linear-gradient(160deg,#FEF3DD,#F7DFC0);color:var(--ink);animation:fade .5s}
+.dcard.rev .big{font-size:23px}
+.dcard::before{content:"";position:absolute;inset:-40%;background:conic-gradient(from 0deg,transparent,rgba(244,201,184,.18),transparent 30%);animation:sp 8s linear infinite}
+.dcard.rev::before{display:none}
+.dcard>*{position:relative}
+.rwd{display:flex;gap:12px;align-items:center}
+.rwd .gift{width:44px;height:44px;border-radius:14px;background:var(--gold-soft);display:grid;place-items:center;font-size:22px;flex:none}
+.hdr{background-image:radial-gradient(circle at 12% 20%,rgba(255,255,255,.55) 0 1px,transparent 1.5px),radial-gradient(circle at 78% 30%,rgba(255,255,255,.4) 0 1px,transparent 1.5px),radial-gradient(circle at 60% 78%,rgba(244,201,184,.5) 0 1.5px,transparent 2px),radial-gradient(circle at 90% 80%,rgba(255,255,255,.35) 0 1px,transparent 1.5px),linear-gradient(160deg,#1C1F4D,#2A2E78 65%,#3B2F70)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);background:var(--soft);border-radius:13px;padding:4px;margin:10px 0 6px}
+.seg button{padding:9px 6px;border-radius:10px;font-size:13px;font-weight:600;text-align:center;color:var(--mut)}
+.seg button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 2px 8px rgba(28,31,77,.12)}
+.dm{display:grid;grid-template-columns:62px 1fr auto;gap:10px;align-items:center;padding:10px 0}
+.dm + .dm{border-top:1px solid var(--line)}
+.dm b{font-size:14px}.dm span.t{font-size:12.5px;color:var(--mut);line-height:1.35;display:block}
+.dots{display:flex;gap:4px}.dots i{width:9px;height:9px;border-radius:50%;background:#DEDCEC}.dots i.on{background:var(--gold)}
+.ppl{display:flex;gap:14px;margin-top:10px;overflow-x:auto;padding-bottom:2px}
+.ppl button{display:grid;gap:5px;justify-items:center;font-size:12px;font-weight:600;color:var(--mut);flex:none}
+.ppl .av{width:48px;height:48px}
+.ppl .add{background:var(--soft);color:var(--ink);border:1.5px dashed #B7BBDD;font-size:22px;font-weight:400}
+.askbar{display:flex;gap:8px}
+.askbar .inp{flex:1}
+.askbar button{width:52px;border-radius:14px;background:var(--ink);color:#fff;display:grid;place-items:center;flex:none}
+.askbar button .ic{width:22px;height:22px}
+.qa{display:grid;gap:10px}
+.qa .qb{align-self:end;justify-self:end;background:var(--ink);color:#fff;border-radius:16px 5px 16px 16px;padding:11px 14px;font-size:14.5px;max-width:88%}
+.ans h3{font-family:var(--serif);font-weight:500;font-size:20px;line-height:1.3;margin:4px 0 0}
+.ans .k{font-size:11px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--gold-ink);margin-top:14px}
+.ans p,.ans li{font-size:14px;line-height:1.55;color:var(--mut)}
+.ans ol{margin:6px 0 0 20px;color:var(--ink)}.ans li{color:var(--ink);margin-top:4px}
+@media(min-width:1001px){
+  .tabs{display:none!important}
+  .view{padding-bottom:40px}
+  .hdr{padding:34px 36px 30px;border-radius:0 0 34px 34px}
+  .hdr .name{font-size:30px}
+  .pgt{padding:40px 36px 8px}.pgt h1{font-size:32px}
+  .sec{padding:0 36px;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:16px;margin-top:20px}
+  .sec>.card.ink,.sec>.btn,.sec>.lnk,.sec>.fitwide{grid-column:1/-1}
+  .h2{padding:6px 36px 0}
+  .overlay{left:auto;width:min(540px,100%);box-shadow:-24px 0 70px rgba(14,16,48,.28);border-left:1px solid var(--line)}
+  .ovtop{padding-top:22px}
+  .toast{top:20px;left:50%;right:auto;width:420px;margin-left:-210px}
+  .sheetw{align-items:center;justify-content:center}
+  .sheet{max-width:440px;border-radius:26px;padding:22px 24px 26px;transform:translateY(30px)}
+  .grab{display:none}
+  .flow{width:480px;margin:5vh auto;border-radius:32px;overflow:hidden;min-height:0;box-shadow:0 40px 100px rgba(0,0,0,.4)}
+  .wl{padding-top:52px}
+  .fixed{position:static;background:none;padding:14px 16px 24px}
+  .view.notab .stp{margin-top:0}
+}
+@media(max-width:1000px){
+  .app{grid-template-columns:1fr}
+  .side{display:none}
+  .hdr{padding-top:calc(env(safe-area-inset-top,0px) + 26px)}
+  .pgt,.ovtop,.wl{padding-top:calc(env(safe-area-inset-top,0px) + 26px)}
+  .toast{top:calc(env(safe-area-inset-top,0px) + 12px)}
+  .demop{left:10px;right:10px;width:auto;bottom:62px}
+  .jbtn{right:10px;bottom:92px;height:30px;padding:0 12px;opacity:.9}
+  .app[data-mode=flow] .jbtn{bottom:14px}
+  .tabs{grid-template-columns:repeat(5,1fr)}
+}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <defs>
+  <symbol id="logo" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M50 18 L57 43 L82 50 L57 57 L50 82 L43 57 L18 50 L43 43 Z" fill="#F2A93B"/><circle cx="74" cy="26" r="4" fill="#F4C9B8"/><circle cx="50" cy="50" r="3.4" fill="#1C1F4D"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-5h4v5"/></symbol>
+  <symbol id="i-plan" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 11h6M9 15h4"/></symbol>
+  <symbol id="i-guide" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8M8 13h5"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.500"/><rect x="13" y="4" width="7" height="7" rx="1.500"/><rect x="4" y="13" width="7" height="7" rx="1.500"/><rect x="13" y="13" width="7" height="7" rx="1.500"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 17h12l-1.500-2v-4a4.500 4.500 0 00-9 0v4zM10 20a2 2 0 004 0"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.500 1.500a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></symbol>
+  <symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="9" r="3.500"/><circle cx="17" cy="10" r="2.500"/><path d="M3 20c.8-3.500 3.200-5 6-5s5.200 1.500 6 5M16 15c2.500 0 4.200 1.200 5 4"/></symbol>
+  <symbol id="i-scale" viewBox="0 0 24 24"><path d="M12 3v18M5 21h14M5 7h14M5 7l-3 7a3.500 3.500 0 006 0zM19 7l-3 7a3.500 3.500 0 006 0z"/></symbol>
+  <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M5 19c0-8 5-14 15-14 0 10-6 15-14 15zM5 19l8-8"/></symbol>
+  <symbol id="i-briefcase" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M9 8V5h6v3M3 13h18"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7-4.400-7-10a4 4 0 017-2.400A4 4 0 0119 10c0 5.600-7 10-7 10z"/></symbol>
+  <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9.500c0-1.200 1.300-2 3-2s3 .8 3 2-1.300 1.700-3 2-3 .8-3 2 1.300 2 3 2 3-.8 3-2M12 6v1.500M12 16.500V18"/></symbol>
+  <symbol id="i-fork" viewBox="0 0 24 24"><path d="M12 3v6M12 9L5 20M12 9l7 11"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></symbol>
+  <symbol id="i-house" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9H4z"/></symbol>
+  <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 2c1 4 5 6 5 11a5 5 0 01-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-4-1-6 1-10z"/></symbol>
+  <symbol id="i-ask" viewBox="0 0 24 24"><path d="M12 3l1.800 5.200L19 10l-5.200 1.800L12 17l-1.800-5.200L5 10l5.200-1.800zM18 16l.8 2.200L21 19l-2.200.8L18 22l-.8-2.200L15 19l2.200-.8z"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-spk" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16 8a5 5 0 010 8"/></symbol>
+ </defs>
+</svg>
+<div class="app" id="app" data-mode="flow">
+  <aside class="side" id="side" aria-label="Main"></aside>
+  <main class="main">
+    <div class="screen" id="screen">
+      <div class="toast" id="toast" role="status"></div>
+      <div class="view" id="view"></div>
+      <nav class="tabs" id="tabs" aria-label="Main"></nav>
+      <div class="overlay" id="ov"></div>
+      <div class="sheetw" id="sheetw"><div class="sheet" id="sheet"></div></div>
+    </div>
+  </main>
+</div>
+<button class="jbtn" id="jbtn">Demo guide</button>
+<div class="demop dock" id="dock">
+  <div class="dlbl">Jump to a moment</div>
+  <div id="steps"></div>
+  <p class="dnote">Sample customer. Chart calculated for 14 Mar 1994, 6:20 AM, Bengaluru (Lahiri, whole sign). Everything is tappable: sign up, pay, ask, book.</p>
+  <div class="info" id="info">
+    <div class="bx"><div class="k">Price</div><div class="pc" id="i-price"></div></div>
+    <div class="bx"><div class="k">What the customer sees</div><p id="i-see"></p></div>
+    <div class="bx"><div class="k">Why she moves on</div><p id="i-up"></p></div>
+    <div class="nav2"><button id="prev">Back</button><button id="next">Next</button></div>
+  </div>
+</div>
+
+<script>
+(function(){
+'use strict';
+var $=function(s,r){return (r||document).querySelector(s)}, $$=function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))};
+function ic(n,c){return '<svg class="ic '+(c||'')+'" aria-hidden="true"><use href="#i-'+n+'"/></svg>'}
+/* ---------------- data ---------------- */
+var SIT={
+ career:{label:'Career',icon:'briefcase',head:'You build quietly, then outgrow the room.',why:['Rahu sits in your career house: pull towards new kinds of work','Saturn is with your rising sign: you earn trust slowly and carry responsibility early'],
+  cards:[['Eight of Cups','Ready to leave something behind'],['Four of Pentacles','Security is holding you in place'],['Ace of Wands','A fresh start is on offer']],
+  plan:[['Talk to two people in each role you are curious about','By 8 Dec'],['Build one small proof of the new skill','Dec to Jan'],['Name the one question to answer','By 15 Feb']],
+  win:'Best stretch to commit to a move',q:'Accept the startup offer, or stay and ask for the lead role?',note:'Ask the startup for a 30-day paid trial project before you decide.',lean:['Security','Growth'],coach:'career coach',pract:'Six conversations in roles you are curious about'},
+ love:{label:'Relationships',icon:'heart',head:'You love loyally, and need to be met as an equal.',why:['The ruler of your partnership house sits with Saturn: you take commitment seriously','Venus is beside your Moon: you value warmth and calm'],
+  cards:[['Two of Cups','Real connection is possible'],['Five of Swords','An old argument still stings'],['The Star','Hope returns when you are honest']],
+  plan:[['Write the three things you will not compromise on','By 8 Dec'],['Have one honest, unhurried conversation','By 20 Jan'],['Give it until mid-April before deciding','Window']],
+  win:'Best stretch to talk about the next step',q:'Take the next step with Rohan, or take more time?',note:'Say the one thing you have been editing out of the conversation.',lean:['Time','Commitment'],coach:'relationship coach',pract:'Six honest conversations, one at a time'},
+ money:{label:'Money',icon:'coin',head:'Your money follows your skill, not your luck.',why:['Moon and Venus sit in your money house: steady, comfort-seeking','Jupiter, your wealth ruler, is in your house of fortune'],
+  cards:[['Nine of Pentacles','Self-made steadiness is yours'],['Seven of Pentacles','Patience is part of the plan'],['Ace of Pentacles','A solid new beginning']],
+  plan:[['Track every rupee in and out for 30 days','By 24 Dec'],['Name the one skill that could earn more','By 15 Jan'],['Pick one steady step and start it','By 15 Feb']],
+  win:'Best stretch to make a lasting change',q:'Take the consulting offer, or stay salaried one more year?',note:'List what the offer pays, what it costs you, and what it needs from you.',lean:['Stability','Upside'],coach:'money coach',pract:'Thirty days of tracking, one small habit'},
+ family:{label:'Family',icon:'house',head:'You carry the family, and rarely ask to be carried.',why:['Ketu sits in your home house: you can feel at home in more than one place','Your Moon is in Pisces: you absorb the mood around you'],
+  cards:[['Ten of Cups','Belonging matters to you most'],['The Hierophant','Old expectations still weigh'],['Three of Cups','Support is closer than you think']],
+  plan:[['Pick the one conversation you have been postponing','By 8 Dec'],['Ask one person for help with something small','By 20 Dec'],['Set one boundary on your time this month','By 31 Dec']],
+  win:'Best stretch for the bigger conversations',q:'Move closer to family, or build the next chapter elsewhere?',note:'Tell one family member what you need, in one sentence.',lean:['Roots','Independence'],coach:'family coach',pract:'Six small conversations, kindly held'},
+ decision:{label:'A big decision',icon:'fork',head:'You decide best with proof in hand.',why:['Jupiter sits in your house of purpose: you want choices that mean something','Mercury is with your rising sign: you think things through'],
+  cards:[['Two of Swords','You are avoiding a choice'],['Seven of Cups','Many options, little clarity'],['The Chariot','Direction comes with commitment']],
+  plan:[['Write both paths in one line each','By 4 Dec'],['Talk to one person who took each path','By 8 Jan'],['Set the date you will decide by','By 15 Feb']],
+  win:'Best stretch to decide',q:'Which of the two paths fits the next three years?',note:'Choose the date you will decide by and tell one person.',lean:['Path A','Path B'],coach:'decision coach',pract:'Six conversations with people on each path'},
+ stuck:{label:'Feeling stuck',icon:'pause',head:'Heavy seasons are not verdicts. They ask for smaller steps.',why:['Saturn is with your rising sign: a slow, heavy stretch','Your Moon is in Pisces: you feel everything, and need rest'],
+  cards:[['Four of Swords','Rest is part of the work'],['The Hermit','Go inward before outward'],['Ace of Cups','Feeling can begin again']],
+  plan:[['Finish one small thing this week','By 30 Nov'],['Tell one person how you really are','By 8 Dec'],['Plan one hour just for you','By 15 Dec']],
+  win:'When things start to lighten',q:'Rebuild your routine, or change your setting entirely?',note:'Keep step one. It is your strongest proof that you can move.',lean:['Routine','Change'],coach:'practice expert',pract:'Six tiny steps, one at a time'}
+};
+var CTX={
+ career:[['Where are you now?',['Employed','Between jobs','Self-employed','Student']],['Experience',['0–3 yrs','4–8 yrs','8+ yrs']],['An offer in hand?',['Yes|Offer in hand','No|No offer yet','Not yet|Offer not yet']]],
+ love:[['Where are you now?',['Single','Dating','Engaged','Married','Separated']],['For how long?',['Under 1 yr','1–5 yrs','5+ yrs','Not applicable|No partner now']],['Is family on board?',['Yes|Family on board','Partly|Family partly on board','Not yet|Family not yet on board']]],
+ money:[['How do you earn?',['Salary','Business','Freelance','Not earning|Not earning now']],['Who depends on you?',['Just me','Partner','Kids','Parents']],['Biggest worry?',['Savings','Debt','Income','A big purchase']]],
+ family:[['Where do you live?',['With family','With partner','Alone','Away from family']],['Who is on your mind?',['Parents','Partner','Kids','In-laws']],['Main feeling?',['Duty','Distance','Conflict','Guilt']]],
+ decision:[['What kind of decision?',['Job','Move city','Relationship','Money']],['By when?',['This month','This quarter','This year','No deadline']],['Who else is affected?',['Just me','Partner','Family']]],
+ stuck:[['For how long?',['Weeks','Months','A year or more']],['Which area?',['Work','Home','Both','Everything']],['Support around you?',['Plenty','Some','Little']]]};
+var DEF={career:[0,2,0],love:[3,1,0],money:[0,1,2],family:[0,0,0],decision:[0,1,0],stuck:[1,0,1]};
+var ITEMS={plan:['Clarity Pack',199],guide:['Call with Tvisha',499],year:['Year Map',999],match:['Two-chart Match',599],timing:['Timing Check',299],circle:['Guide Circle, first month',699],session:['Decision Session',2500],asks:['5 more questions',99]};
+var SLOTS=['Today · 7:30 PM','Tomorrow · 8:00 AM','Sat · 11:00 AM','Sun · 6:00 PM'];
+var S={screen:'welcome',tab:'home',ov:null,name:'Ananya',sit:'career',c:{},note:'',paid:false,booked:false,callDone:false,member:false,owned:{},sessionBooked:false,steps:[false,false,false],fit:null,slot:0,pay:null,practice:2,streak:4,range:'today',ask:{cur:null,thinking:false,used:false,extra:0,hist:[]},td:{stage:0,mood:null,done:false,act:false}};
+Object.keys(DEF).forEach(function(k){S.c[k]=DEF[k].slice()});
+function ov(i){return CTX[S.sit][i][1][S.c[S.sit][i]].split('|')}
+function ctxChips(){return CTX[S.sit].map(function(q,i){var a=ov(i);return a[1]||a[0]})}
+function status(){return ov(0)[0]}
+function headFor(){var d=SIT[S.sit],st=status();
+ if(S.sit==='love')return {Married:'You love loyally, and want to be met as an equal in your marriage.',Engaged:'You are ready for a deeper yes, on your own timing.',Dating:'You give your heart slowly, and keep it for those who stay.',Separated:'You are rebuilding trust, starting with yourself.'}[st]||d.head;
+ if(S.sit==='career')return {'Between jobs':'You build quietly. This pause is part of the pattern.',Student:'You are early in a long build. Patience is the advantage.','Self-employed':'You build on your own terms, and outgrow your own limits.'}[st]||d.head;
+ return d.head}
+function planFor(){var d=SIT[S.sit],st=status();
+ if(S.sit==='love'&&st==='Married')return [['Name one thing you want more of in the marriage','By 8 Dec'],['Plan one phone-free evening a week together','From this week'],['Say aloud what you have been carrying alone','By 20 Jan']];
+ if(S.sit==='love'&&st==='Engaged')return [['Talk through your three non-negotiables together','By 8 Dec'],['Meet each other’s family with no agenda','By 20 Jan'],['Choose the timeline together, not for others','By 15 Feb']];
+ if(S.sit==='love'&&st==='Separated')return [['Write what you need to feel safe again','By 8 Dec'],['Talk to one person who is not involved','By 20 Dec'],['Decide what to protect, and what to release','By 15 Feb']];
+ if(S.sit==='career'&&st==='Between jobs')return [['Set a weekly rhythm: 2 conversations, 3 applications','From this week'],['Build one small proof of the new skill','Dec to Jan'],['Name the one question to answer','By 15 Feb']];
+ return d.plan}
+function qFor(){var d=SIT[S.sit];
+ if(S.sit==='career'&&ov(2)[0]!=='Yes')return 'Which of the two roles should you aim for first?';
+ if(S.sit==='love'&&status()==='Married')return 'Invest in closeness now, or wait until after April?';
+ if(S.sit==='love'&&status()==='Engaged')return 'Set the date now, or give it more time?';
+ return d.q}
+function checkLine(){var st=status();
+ if(S.sit==='love')return {Married:'Charts like yours are often read as “delayed marriage”. You are married, so we read it as timing for deepening the marriage, not timing of the event.',Single:'Charts like yours are often read as “slow to commit”. We read it as a wish for certainty before saying yes.',Dating:'Charts like yours are often read as “slow to commit”. We read it as a wish to be sure before you say yes.',Engaged:'Charts like yours are often read as “delay”. You are engaged, so we read it as time to build the foundation before the date.',Separated:'Charts like yours are often read as “troubled partnership”. You are separated, so we read it as a period to rebuild your own footing first.'}[st];
+ if(S.sit==='career')return {Employed:'Charts like yours are often read as a “career block”. You are employed'+(ov(2)[0]==='Yes'?', with an offer in hand,':',')+' so we read it as a choice point, not a block.','Between jobs':'Charts like yours are often read as a “career block”. You are between jobs, so we read it as a pause to choose direction.','Self-employed':'Charts like yours are often read as a “career block”. You work for yourself, so we read it as a stretch to steady your income.',Student:'Charts like yours are often read as a “career block”. You are still studying, so we read it as early groundwork.'}[st];
+ if(S.sit==='stuck')return 'You said this has lasted '+ov(0)[0].toLowerCase()+'. We read it as a heavy season asking for smaller steps, not a verdict on you.';
+ return 'Many readings make claims about your life. We start from the facts you gave us and read the chart around them.'}
+function initials(){return (S.name||'F').trim().slice(0,1).toUpperCase()}
+function greet(){var h=new Date().getHours();return h<12?'Good morning':(h<17?'Good afternoon':'Good evening')}
+var DAILY={
+ career:{line:'Ask more than you announce.',ins:'Today favours questions over answers. Ask one person how they got where they are, and listen for what you could borrow.',act:'Message one person in a role you are curious about.',low:'Write down one thing you did well this week. Keep it small.',hour:'4:10 – 5:30 PM',hl:'a steady time for focused work'},
+ love:{line:'Say the small true thing.',ins:'Today suits gentle honesty. A short, calm sentence will land better than a long explanation.',act:'Tell someone close one thing you appreciate about them.',low:'Take ten quiet minutes for yourself before any difficult talk.',hour:'6:40 – 8:00 PM',hl:'a warm time for conversations'},
+ money:{line:'Small steps beat big moves.',ins:'Today favours tidying over deciding. Look at what is coming in and going out, and change nothing yet.',act:'Note down every rupee you spend today.',low:'Check one account balance, then close the app. That is enough.',hour:'11:00 AM – 12:20 PM',hl:'a clear-headed time for numbers'},
+ family:{line:'Ask for help with one small thing.',ins:'Today favours softness at home. You do not need to carry everything. Let one person do one thing.',act:'Ask one family member for help with something small.',low:'Sit with a cup of tea and call one person you trust.',hour:'7:00 – 8:15 PM',hl:'a calm time at home'},
+ decision:{line:'Gather proof, not opinions.',ins:'Today favours information over deciding. Find one fact that would change your mind.',act:'Write both options in one line each.',low:'Postpone nothing, decide nothing. Just sleep on it tonight.',hour:'10:15 – 11:30 AM',hl:'a good time to weigh options'},
+ stuck:{line:'One small thing is enough.',ins:'Today is for the smallest possible step. Finishing one tiny thing is proof that you can move.',act:'Finish one small task you have been putting off.',low:'Drink water, step outside for five minutes, and call that a win.',hour:'9:00 – 10:00 AM',hl:'a gentle time to begin'}};
+function dly(){var d=DAILY[S.sit],m=S.td.mood;return {line:d.line,ins:'You told us you are '+ctxChips()[0].toLowerCase()+'. '+d.ins,act:m===0?d.low:(m===2?d.act+' Then do one more.':d.act),hour:d.hour,hl:d.hl}}
+var RANGE={today:[['Career',4,'Ask, do not announce'],['Love',3,'Keep it light and kind'],['Money',3,'Track, do not decide'],['Energy',2,'Rest early tonight']],
+ week:[['Career',3,'Good for planning, not deciding'],['Love',4,'A warm weekend for talks'],['Money',3,'Review before you spend'],['Energy',3,'Keep mornings slow']],
+ month:[['Career',4,'Doors open after mid-month'],['Love',3,'Patience pays off'],['Money',4,'A steady month'],['Energy',3,'Plan one real break']]};
+function dashCard(){var r=S.range;return '<div class="card"><div class="ct">Your '+({today:'day',week:'week',month:'month'}[r])+' at a glance</div><div class="seg" role="group" aria-label="Range">'+[['today','Today'],['week','This week'],['month','This month']].map(function(x){return '<button data-act="range" data-v="'+x[0]+'" aria-pressed="'+(r===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>'+RANGE[r].map(function(m){return '<div class="dm"><b>'+m[0]+'</b><span class="t">'+m[2]+'</span><span class="dots" aria-label="'+m[1]+' of 5">'+[1,2,3,4,5].map(function(i){return '<i class="'+(i<=m[1]?'on':'')+'"></i>'}).join('')+'</span></div>'}).join('')+'<p class="cs" style="font-size:12px">Each line ends in something you can do. No scores, no fear.</p></div>'}
+function peopleCard(){return '<div class="card"><div class="lbl2">Your people</div><div class="ppl"><button data-act="person" data-v="You"><span class="av">'+initials()+'</span>You</button><button data-act="person" data-v="Mom"><span class="av" style="background:linear-gradient(135deg,#CDD0EA,#9EA3D8)">M</span>Mom</button><button data-act="person" data-v="Rohan"><span class="av" style="background:linear-gradient(135deg,#F2A93B,#E8863A);color:#fff">R</span>Rohan</button><button data-act="person" data-v="add"><span class="av add">+</span>Add</button></div><p class="cs" style="font-size:12.5px">See where two charts fit easily and where you will need to talk.</p></div>'}
+var DAYS=['M','T','W','T','F','S','S'];
+function wkRow(){var n=S.streak+(S.td.done?1:0);return '<div class="wk">'+DAYS.map(function(d,i){var c=i<2?'d':(i===2?(S.td.done?'d tn':'t'):'');return '<div><i class="'+c+'">'+(c.indexOf('d')>-1?ic('check'):'')+'</i>'+d+'</div>'}).join('')+'</div>'}
+function todayCard(){var n=S.streak+(S.td.done?1:0),fl='<span class="flame"><svg aria-hidden="true"><use href="#i-flame"/></svg>'+n+' day streak</span>';
+ if(!S.td.done)return '<div class="card ink"><div style="display:flex;justify-content:space-between;align-items:center"><span class="chip g">Wed 25 Nov · Today</span>'+fl+'</div><div class="big" style="color:#fff;margin-top:12px">Your note for today is ready</div><div class="cs">Takes 30 seconds. Free, every day.</div>'+wkRow().replace(/color:var\(--mut\)/g,'')+'<button class="btn gold" style="margin-top:14px" data-act="today">Open today’s note</button></div>';
+ var q=dly();return '<div class="card green"><div style="display:flex;justify-content:space-between;align-items:center"><span class="chip ok">'+ic('check')+' Today done</span>'+fl+'</div><div class="big" style="margin-top:12px">'+q.line+'</div><div class="cs" style="color:var(--ink)">Good hour: <b>'+q.hour+'</b></div>'+wkRow()+'<div class="rwd" style="margin-top:12px"><span class="gift">🎁</span><div style="flex:1"><div class="ct" style="font-size:14px">Day 7: a free Timing Check</div><div class="prog gd" style="margin-top:6px"><i style="width:'+(n/7*100)+'%"></i></div></div><span class="cs" style="margin:0;font-weight:700">'+n+'/7</span></div><button class="lnk" data-act="today">See today’s note again</button></div>'}
+/* ---------------- shell ---------------- */
+var viewEl=$('#view'),tabsEl=$('#tabs'),ovEl=$('#ov'),toastEl=$('#toast'),tt;
+function toast(m){toastEl.innerHTML=ic('check')+'<span>'+m+'</span>';toastEl.classList.add('show');clearTimeout(tt);tt=setTimeout(function(){toastEl.classList.remove('show')},3200)}
+var TABS=[['home','Home','home'],['ask','Ask','ask'],['plan','My Plan','plan'],['guide','Guide','guide'],['more','Services','more']];
+function renderSide(){var show=S.screen==='app';$('#app').dataset.mode=show?'app':'flow';if(!show)return;var n=S.streak+(S.td.done?1:0);$('#side').innerHTML='<div class="brand"><svg aria-hidden="true"><use href="#logo"/></svg><div><b>Divtara Astro</b><span>Guidance, not guesswork</span></div></div>'+TABS.map(function(t){return '<button class="nv" data-act="tab" data-v="'+t[0]+'" aria-current="'+(S.tab===t[0])+'">'+ic(t[2])+t[1]+'</button>'}).join('')+'<div class="sp"></div><button class="streak" data-act="today"><span>'+(S.td.done?'Today done':'Open today\u2019s note')+'</span><span class="flame" style="background:transparent;color:#FFD9A0"><svg aria-hidden="true"><use href="#i-flame"/></svg>'+n+'</span></button><button class="me" data-act="ov" data-v="profile"><span class="av">'+initials()+'</span><span><b>'+S.name+'</b><span>My profile</span></span></button>'}
+function renderTabs(){var show=S.screen==='app';renderSide();tabsEl.style.display=show?'grid':'none';
+ tabsEl.innerHTML=TABS.map(function(t){var dot=(t[0]==='plan'&&!S.paid)||(t[0]==='guide'&&S.paid&&!S.booked&&!S.member)?' dot':'';return '<button data-act="tab" data-v="'+t[0]+'" aria-current="'+(S.tab===t[0])+'"><span class="'+dot.trim()+'" style="position:relative;display:inline-block">'+ic(t[2])+'</span>'+t[1]+'</button>'}).join('')}
+function render(keepScroll){var top=viewEl.scrollTop;var fn=SCR[S.screen];viewEl.className='view fade'+(S.screen==='app'?'':' notab');viewEl.innerHTML=S.screen==='app'?fn():'<div class="flow">'+fn()+'</div>';viewEl.scrollTop=keepScroll?top:0;renderTabs();renderOv();renderSheet();syncDock()}
+function renderOv(){var o=S.ov;if(!o){ovEl.classList.remove('on');return}ovEl.innerHTML=OV[o.split(':')[0]](o.split(':')[1]);ovEl.classList.add('on');if(o==='chart')drawWheel();if(o==='call')startCall();else stopCall();if(o==='retreat')initVoice()}
+function renderSheet(){var p=S.pay,w=$('#sheetw');if(!p){w.classList.remove('on');return}$('#sheet').innerHTML=sheetHtml(p);w.classList.add('on')}
+/* ---------------- screens ---------------- */
+var SCR={};
+SCR.welcome=function(){return '<div class="wl"><div class="lg"><svg aria-hidden="true"><use href="#logo"/></svg><div><b>Divtara Astro</b><span>Guidance, not guesswork</span></div></div><h1>Clear guidance for your next step.</h1><p>Astrology, expert-designed plans and a real guide, in one place.</p></div>'+
+ '<div style="padding:10px 22px 0"><div class="vp"><span class="ib">'+ic('user')+'</span><div><b>Tell us about you</b><span>Takes 2 minutes</span></div></div><div class="vp"><span class="ib">'+ic('plan')+'</span><div><b>Get a clear plan</b><span>Practical steps and the best timing</span></div></div><div class="vp"><span class="ib">'+ic('guide')+'</span><div><b>Talk to a real guide</b><span>Whenever you want to</span></div></div></div>'+
+ '<div class="fixed" style="margin-top:6px"><button class="btn gold" data-act="go" data-v="about">Get started<small>Free · private</small></button><button class="btn line" data-act="wa">Continue on WhatsApp</button></div>'}
+function stepHdr(n){return '<div class="sth"><div class="stp">'+[1,2,3].map(function(i){return '<i class="'+(i<=n?'d':'')+'"></i>'}).join('')+'</div><div class="stxt">Step '+n+' of 3</div></div>'}
+SCR.about=function(){return stepHdr(1)+'<div style="padding:8px 20px"><h1 class="big" style="font-size:25px">About you</h1><p class="cs">We use this to read your birth chart.</p>'+
+ '<div class="fld"><label for="f-name">Your name</label><input class="inp" id="f-name" value="'+S.name+'" maxlength="14" autocomplete="off"></div>'+
+ '<div class="two"><div class="fld"><label for="f-dob">Date of birth</label><input class="inp" id="f-dob" type="date" value="1994-03-14"></div><div class="fld"><label for="f-tob">Time of birth</label><input class="inp" id="f-tob" type="time" value="06:20"></div></div>'+
+ '<div class="fld"><label for="f-pob">Place of birth</label><input class="inp" id="f-pob" value="Bengaluru, Karnataka"></div>'+
+ '<div class="chips" style="margin-top:12px"><span class="chip ok">'+ic('check')+' Bengaluru found</span></div>'+
+ '<p class="cs" style="margin-top:12px">Not sure of your birth time? Your guide can help you find it later.</p><p class="cs" style="margin-top:6px;font-size:12px">Prototype note: the sample chart stays fixed.</p></div>'+
+ '<div class="fixed"><button class="btn" data-act="go" data-v="situation">Continue</button></div>'}
+SCR.situation=function(){return stepHdr(2)+'<div style="padding:8px 20px"><h1 class="big" style="font-size:25px"><span>'+S.name+'</span>, what brings you here?</h1><p class="cs">Pick the one that matters most right now.</p><div class="tiles">'+Object.keys(SIT).map(function(k){return '<button class="tile" data-act="sit" data-v="'+k+'" aria-pressed="'+(k===S.sit)+'">'+ic(SIT[k].icon)+SIT[k].label+'</button>'}).join('')+'</div></div><div class="fixed"><button class="btn" data-act="go" data-v="context">Continue</button><button class="back" style="justify-self:center" data-act="go" data-v="about">Back</button></div>'}
+SCR.context=function(){return stepHdr(3)+'<div style="padding:8px 20px"><h1 class="big" style="font-size:25px">Your life right now</h1><p class="cs">So your plan fits your real situation, not just your chart.</p>'+
+ CTX[S.sit].map(function(q,qi){return '<div class="q"><div class="ql">'+q[0]+'</div><div class="opts">'+q[1].map(function(o,oi){return '<button class="opt" data-act="ctx" data-q="'+qi+'" data-o="'+oi+'" aria-pressed="'+(S.c[S.sit][qi]===oi)+'">'+o.split('|')[0]+'</button>'}).join('')+'</div></div>'}).join('')+
+ '<div class="fld"><label for="f-note">Anything else we should know? (optional)</label><input class="inp" id="f-note" value="'+S.note+'" maxlength="90" placeholder="e.g. Moving to Pune next year"></div></div>'+
+ '<div class="fixed"><button class="btn gold" data-act="go" data-v="prep">Create my summary</button><button class="back" style="justify-self:center" data-act="go" data-v="situation">Back</button></div>'}
+var prepT=[];
+SCR.prep=function(){prepT.forEach(clearTimeout);prepT=[];[500,1300,2100].forEach(function(t,i){prepT.push(setTimeout(function(){var e=$('#pp'+i);if(e){e.className='vp done'}},t))});prepT.push(setTimeout(function(){if(S.screen==='prep'){S.screen='app';S.tab='home';render()}},3000));
+ return '<div style="padding:130px 28px 0;text-align:center"><div class="spin" style="width:56px;height:56px"></div><h1 class="big" style="margin-top:6px">Preparing your summary</h1><p class="cs">A moment, '+S.name+'.</p><div style="margin-top:26px;text-align:left">'+
+ ['Reading your birth chart','Matching it to your situation','Writing your summary'].map(function(t,i){return '<div class="vp" id="pp'+i+'"><span class="ib" style="width:36px;height:36px">'+ic('check')+'</span><div><b style="font-size:14.5px">'+t+'</b></div></div>'}).join('')+'</div></div><style>.vp .ib{opacity:.35}.vp.done .ib{opacity:1;background:var(--green-soft);color:var(--green)}</style>'}
+/* ---- app tabs ---- */
+function fitCard(){if(S.fit==='yes')return '<div class="card green"><div class="ct">Noted. Your guide will see that this fits.</div></div>';
+ if(S.fit==='sent')return '<div class="card green"><div class="ct">Thank you. Tvisha will adjust your reading before it reaches you.</div></div>';
+ if(S.fit==='no')return '<div class="card gold"><div class="ct">What is off?</div><div class="fld" style="margin-top:8px"><input class="inp" id="f-fix" placeholder="A few words"></div><button class="btn" style="margin-top:10px" data-act="fixsend">Send to my guide</button></div>';
+ return '<div class="card gold"><div class="lbl2">Does this fit your life?</div><p class="cs" style="color:var(--ink);margin-top:6px">'+checkLine()+'</p><div class="two" style="margin-top:12px"><button class="btn gold" style="padding:12px;min-height:44px" data-act="fit" data-v="yes">Yes, it fits</button><button class="btn line" style="padding:12px;min-height:44px" data-act="fit" data-v="no">Not quite</button></div></div>'}
+var TAB={};
+TAB.home=function(){var d=SIT[S.sit],done=S.steps.filter(Boolean).length;
+ var h='<div class="hdr"><div class="row"><div><div class="hi">'+greet()+'</div><div class="name">'+S.name+'</div></div><button class="av" data-act="ov" data-v="profile" aria-label="Your profile">'+initials()+'</button></div>';
+ if(S.member)h+='<div style="margin-top:16px;display:flex;gap:8px"><span class="chip g">Guide Circle</span><span class="chip" style="background:rgba(255,255,255,.14);color:#fff">Week 2 with Tvisha</span></div>';
+ else if(S.paid)h+='<div style="margin-top:16px"><span class="chip g">Clarity Pack unlocked</span></div>';
+ else h+='<div style="margin-top:16px"><span class="chip" style="background:rgba(255,255,255,.14);color:#fff">Free summary</span></div>';
+ h+='</div><div class="sec">'+todayCard()+dashCard()+peopleCard();
+ if(!S.paid){
+  h+='<div class="card"><div class="lbl2">Your pattern</div><div class="big" style="margin-top:6px">'+headFor()+'</div><div class="chips" style="margin-top:12px"><span class="chip">Aquarius rising</span><span class="chip">Pisces Moon</span><span class="chip">Life number 4</span></div><button class="lnk" data-act="ov" data-v="chart">View my birth chart</button></div>'+fitCard();
+  h+='<div class="card"><div class="ct">Your plan is ready</div><div class="lockbox" style="margin-top:10px"><div class="gh"><i style="width:85%"></i><i style="width:70%"></i><i style="width:78%"></i></div><div class="vl"><span>'+ic('lock')+'3 steps · best window · check-in</span></div></div><button class="btn gold" style="margin-top:12px" data-act="pay" data-v="plan">Unlock my plan · ₹199<small>Reviewed by a human guide</small></button></div>';
+ } else if(!S.member){
+  h+='<div class="card"><div class="ct">Your plan</div><div class="cs">'+done+' of 3 steps done</div><div class="prog" style="margin:10px 0 12px"><i style="width:'+(done/3*100)+'%"></i></div><button class="btn" data-act="tab" data-v="plan">Continue my plan</button></div>';
+  h+='<div class="card"><div class="row" style="display:flex;gap:12px;align-items:center"><span class="li" style="padding:0;display:contents"></span><div style="width:42px;height:42px;border-radius:13px;background:var(--gold-soft);display:grid;place-items:center;color:var(--gold-ink)">'+ic('cal')+'</div><div><div class="cs" style="margin:0">Your best window</div><div class="ct">Mid-April to June 2027</div></div></div></div>';
+  h+='<div class="card"><div class="row" style="display:flex;gap:12px;align-items:center"><div style="width:42px;height:42px;border-radius:13px;background:var(--soft);display:grid;place-items:center">'+ic('bell')+'</div><div><div class="ct" style="font-size:14.5px">Check-in on 23 Dec</div><div class="cs" style="margin:0">We will ask how step one went.</div></div></div></div>';
+  h+='<div class="card ink"><div class="ct">Want to talk it through?</div><div class="cs">A 20-minute call with Tvisha, who has read your plan.</div><button class="btn gold" style="margin-top:12px" data-act="tab" data-v="guide">Talk to a guide · ₹499</button></div>';
+ } else {
+  h+='<div class="card ink"><div class="cs" style="margin:0">Next call</div><div class="big" style="color:#fff;margin-top:2px">Sun 6 Dec · 11:00 AM</div><div class="cs">with Tvisha R. · 20 minutes</div><div class="two" style="margin-top:12px"><button class="btn gold" style="min-height:44px;padding:11px" data-act="tab" data-v="guide">Message Tvisha</button><button class="btn line" style="min-height:44px;padding:11px;background:transparent;color:#fff;border-color:#8A8DB0" data-act="toast" data-v="Added to your calendar">Add to calendar</button></div></div>';
+  h+='<div class="card"><div class="row" style="display:flex;gap:14px;align-items:center"><div class="ring2" style="--p:'+(S.practice/6*100)+'%"><i>'+S.practice+'/6</i></div><div style="flex:1"><div class="ct" style="font-size:15px">'+d.pract+'</div><div class="cs" style="margin:2px 0 0">This month’s practice</div></div></div><div style="display:flex;gap:8px;margin-top:12px">'+[0,1,2,3,4,5].map(function(i){return '<button class="step" style="width:36px;padding:0;display:block;border:0" data-act="prac" data-v="'+i+'" aria-pressed="'+(i<S.practice)+'" aria-label="Conversation '+(i+1)+'"><span class="cb" style="width:34px;height:34px;border-radius:50%">'+ic('check')+'</span></button>'}).join('')+'</div></div>';
+  h+='<div class="h2" style="padding-left:4px">Road ahead</div><div class="card"><div class="timeline">'+[['13 Dec','A reflective stretch begins','Gather information, talk to people'],['25 Jan','A supportive stretch opens','A good time to ask for help'],['13 Apr','Your window begins','The steadier stretch to decide'],['28 Jun','A lighter pace for many','Saturn leaves your Moon sign for a while']].map(function(t){return '<div class="tl"><div class="dt">'+t[0]+'</div><div><b>'+t[1]+'</b><span>'+t[2]+'</span></div></div>'}).join('')+'</div></div>';
+  h+='<div class="card"><div class="lbl2">From Tvisha</div><div class="wam" style="margin-top:8px">Hi '+S.name+', 13 Dec starts a reflective stretch. A good week to ask more questions. Want a 10-minute call before it?</div><div style="display:flex;gap:8px;margin-top:10px"><button class="chip g" style="padding:8px 14px" data-act="tab" data-v="guide">Yes, call me</button><button class="chip" style="padding:8px 14px" data-act="toast" data-v="Okay, Tvisha will keep your slot open">Later</button></div></div>';
+ }
+ return h+'</div><style>.lbl2{font-size:11px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--gold-ink)}</style>'}
+TAB.plan=function(){var d=SIT[S.sit],P=planFor();
+ var h='<div class="pgt"><h1>My Plan</h1><p>'+d.label+(S.paid?' · Clarity Pack':'')+'</p></div><div class="sec">';
+ if(!S.paid){return h+'<div class="card"><div class="lbl2">Your pattern</div><div class="big" style="margin-top:6px">'+headFor()+'</div></div><div class="card"><div class="ct">Your full plan includes</div>'+['A 3-step plan for your situation','What your chart and cards add','Your best window to act','A check-in date'].map(function(t){return '<div class="vp" style="padding:8px 0;grid-template-columns:30px 1fr"><span class="ib" style="width:28px;height:28px;border-radius:9px;background:var(--green-soft);color:var(--green)">'+ic('check')+'</span><b style="font-size:14px;font-weight:500">'+t+'</b></div>'}).join('')+'<button class="btn gold" style="margin-top:8px" data-act="pay" data-v="plan">Unlock my plan · ₹199</button></div></div><style>.lbl2{font-size:11px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--gold-ink)}</style>'}
+ h+='<div class="card"><div class="lbl2">1 · What we noticed</div><div class="big" style="margin-top:6px">'+headFor()+'</div><ul style="margin:10px 0 0 18px;font-size:13.5px;color:var(--mut);line-height:1.55">'+d.why.map(function(w){return '<li>'+w+'</li>'}).join('')+'</ul><div class="chips" style="margin-top:10px">'+ctxChips().map(function(c){return '<span class="chip">'+c+'</span>'}).join('')+'</div></div>';
+ h+=fitCard();
+ h+='<div class="card"><div class="lbl2">2 · What the cards add</div><div style="margin-top:6px">'+d.cards.map(function(c){return '<div class="vp" style="padding:8px 0;grid-template-columns:34px 1fr"><span class="ib" style="width:34px;height:34px;border-radius:10px">'+ic('doc')+'</span><div><b style="font-size:14.5px">'+c[0]+'</b><span>'+c[1]+'</span></div></div>'}).join('')+'</div><p class="cs" style="font-size:12px">Questions to reflect on, not forecasts.</p></div>';
+ h+='<div class="card"><div class="lbl2">3 · Your life season</div><div class="ct" style="margin-top:6px">A long season that rewards skill and patience.</div><div style="margin-top:12px"><div class="cs" style="margin:0 0 4px">Long phase, until 2035</div><div class="prog gd"><i style="width:56%"></i></div></div><div style="margin-top:10px"><div class="cs" style="margin:0 0 4px">Current growth stretch, until Jul 2028</div><div class="prog gd"><i style="width:39%"></i></div></div></div>';
+ var done=S.steps.filter(Boolean).length;
+ h+='<div class="card"><div class="lbl2">4 · Your steps · '+done+' of 3</div><div style="margin-top:4px">'+P.map(function(p,i){return '<button class="step" data-act="step" data-v="'+i+'" aria-pressed="'+S.steps[i]+'"><span class="cb">'+ic('check')+'</span><span><em>'+p[1]+'</em><b>'+p[0]+'</b></span></button>'}).join('')+'</div><p class="cs" style="font-size:12px">From our '+d.coach+' playbook, designed by our practice team. Your astrologer sets the timing.</p></div>';
+ var cls=['r','r','b','b','c','c','c','m','m','m','b','b'],ml='DJFMAMJJASON'.split('');
+ h+='<div class="card"><div class="lbl2">5 · '+d.win+'</div><div class="big" style="margin-top:6px">Mid-April to June 2027</div><div class="winbox" style="margin-top:6px"><div class="months">'+cls.map(function(c){return '<i class="'+c+'"></i>'}).join('')+'</div><div class="mlab">'+ml.map(function(m){return '<span>'+m+'</span>'}).join('')+'</div></div><div class="legend"><span><i style="background:#CDD0EA"></i>Reflect</span><span><i style="background:#F4C9B8"></i>Build</span><span><i style="background:#F2A93B"></i>Commit</span><span><i style="background:#1C1F4D"></i>Move</span></div><div class="vp" style="padding:12px 0 0;grid-template-columns:34px 1fr"><span class="ib" style="width:34px;height:34px;border-radius:10px">'+ic('bell')+'</span><div><b style="font-size:14px">Check-in on 23 Dec</b><span>We will ask how step one went.</span></div></div></div>';
+ h+='<div class="card ink"><div class="ct">Want help with the next step?</div><div class="cs">Talk it through with Tvisha, who has read your plan.</div><button class="btn gold" style="margin-top:12px" data-act="tab" data-v="guide">Talk to a guide · ₹499</button></div>';
+ return h+'<button class="lnk" style="justify-self:center" data-act="ov" data-v="chart">View my birth chart</button></div><style>.lbl2{font-size:11px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--gold-ink)}</style>'}
+var ASKQ={career:['Should I take the offer?','When should I make a move?','Why do I feel stuck at work?'],love:['Is this the right person?','When is a good time to talk?','Why do I keep feeling unheard?'],money:['Should I take the risk?','When will money feel steadier?','Why does money slip away?'],family:['How do I set a boundary kindly?','When is a good time to talk?','Why do I feel so responsible?'],decision:['Which path should I take?','When should I decide?','Why can I not choose?'],stuck:['What is the first small step?','When will this ease?','Why do I feel so heavy?']};
+function ansFor(idx,q){var d=SIT[S.sit],P=planFor(),f=ctxChips().slice(0,2).join(', ').toLowerCase();
+ var shorts=['Prepare first, decide later. You are closer than it feels, but not ready to commit today.','Your steadier stretch begins mid-April and runs to June 2027. Use the months before to build proof.','This reads as a heavy season, not a verdict on you. It asks for smaller steps and more rest.'];
+ var why=[['You told us: '+f+'.','Your chart: '+d.why[0].toLowerCase()+'.'],['You told us: '+f+'.','Your chart: Jupiter turns direct on 13 Apr 2027, opening a steadier stretch.'],['You told us: '+f+'.','Your chart: '+d.why[1].toLowerCase()+'.']][idx];
+ return {q:q,short:shorts[idx],why:why,steps:[P[0][0],P[1][0]],timing:idx===1?'Mid-April to June 2027':'Check in again on 23 Dec'}}
+TAB.ask=function(){var A=S.ask,d=SIT[S.sit],can=!A.used||A.extra>0;
+ var h='<div class="pgt"><h1>Ask Divtara</h1><p>A clear answer and one next step. Not vague, not scary.</p></div><div class="sec">';
+ h+='<div class="card fitwide"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><span class="chip '+(can?'ok':'g')+'">'+(!A.used?'1 free question today':(A.extra>0?A.extra+' questions left':'Free question used today'))+'</span><span class="cs" style="margin:0;font-size:12px">Resets at midnight</span></div><div class="askbar"><input class="inp" id="f-ask" placeholder="Ask about '+d.label.toLowerCase()+'" maxlength="120" aria-label="Your question"><button data-act="asksend" aria-label="Ask">'+ic('ask')+'</button></div><div class="opts" style="margin-top:12px">'+ASKQ[S.sit].map(function(q,i){return '<button class="opt" data-act="askchip" data-v="'+i+'">'+q+'</button>'}).join('')+'</div></div>';
+ if(A.thinking)h+='<div class="card fitwide"><div class="spin" style="margin:14px auto"></div><p class="cs" style="text-align:center">Reading your chart and what you told us…</p></div>';
+ else if(A.cur){var a=A.cur;h+='<div class="qa fitwide" style="grid-column:1/-1"><div class="qb">'+a.q+'</div><div class="card ans"><div class="k" style="margin-top:0">Short answer</div><h3>'+a.short+'</h3><div class="k">Why</div><p>'+a.why.join('<br>')+'</p><div class="k">Do this next</div><ol>'+a.steps.map(function(x){return '<li>'+x+'</li>'}).join('')+'</ol><div class="k">Timing</div><p style="color:var(--ink);font-weight:600">'+a.timing+'</p><div class="two" style="margin-top:14px"><button class="btn gold" style="padding:12px;min-height:44px" data-act="toast" data-v="Noted. Your guide will see that this fits.">Fits me</button><button class="btn line" style="padding:12px;min-height:44px" data-act="toast" data-v="Thanks. Your guide will adjust.">Not quite</button></div></div><div class="card ink"><div class="ct">Want to talk it through?</div><div class="cs">Tvisha has read this answer and your plan.</div><button class="btn gold" style="margin-top:12px" data-act="tab" data-v="guide">Talk to a guide · ₹499</button></div></div>'}
+ if(A.hist.length>1)h+='<div class="card fitwide" style="grid-column:1/-1"><div class="ct" style="font-size:14.5px">Your earlier questions</div>'+A.hist.slice(0,-1).reverse().map(function(q){return '<div class="cs" style="margin:6px 0 0">'+q+'</div>'}).join('')+'</div>';
+ if(A.used&&A.extra<1)h+='<div class="card gold fitwide" style="grid-column:1/-1"><div class="ct">More questions?</div><div class="cs" style="color:var(--ink)">Come back tomorrow for another free one, or add five now. Same question, same answer, every time.</div><button class="btn" style="margin-top:12px" data-act="pay" data-v="asks">Add 5 questions · ₹99</button></div>';
+ return h+'</div>'}
+TAB.guide=function(){var h='<div class="pgt"><h1>Guide</h1><p>'+(S.member?'Your guide, Tvisha':'Talk to a real person')+'</p></div><div class="sec">';
+ var guideCard='<div class="card"><div style="display:flex;gap:14px;align-items:center"><div class="av" style="width:64px;height:64px;font-size:22px">TR</div><div><div class="ct" style="font-size:18px">Tvisha R.</div><div class="cs" style="margin:0">Vedic astrologer · 12 years</div><div class="chips" style="margin-top:6px"><span class="chip">Hindi</span><span class="chip">English</span><span class="chip">Marathi</span></div></div></div></div>';
+ if(S.member){
+  h+=guideCard+'<div class="card"><div style="display:grid;gap:8px"><div class="wam">Hi '+S.name+', 13 Dec starts a reflective stretch. A good week to ask more questions. Want a 10-minute call before it?</div>'+(S.chat?S.chat.map(function(m){return '<div class="wam me">'+m+'</div>'}).join('')+'<div class="wam">Lovely. Sunday, 11:00 AM. I will call you.</div>':'')+'</div>'+(S.chat?'':'<div style="display:flex;gap:8px;margin-top:10px"><button class="chip g" style="padding:8px 14px" data-act="chat" data-v="Yes, call me on Sunday">Yes, call me</button><button class="chip" style="padding:8px 14px" data-act="chat" data-v="Let me think, thank you">Later</button></div>')+'</div><div class="card"><div class="ct">Next call</div><div class="cs">Sun 6 Dec · 11:00 AM · 20 minutes</div></div>';
+ } else if(S.callDone){
+  h+='<div class="card green"><div class="ct">Call complete</div><div class="cs" style="color:var(--ink)">Your next step: '+SIT[S.sit].note+'</div></div><div class="card ink"><div class="ct">Keep Tvisha as your guide?</div><div class="cs">A call every month and a message before the dates that matter.</div><button class="btn gold" style="margin-top:12px" data-act="pay" data-v="circle">Join Guide Circle · ₹699 a month</button><div class="cs" style="text-align:center;margin-top:8px;font-size:12px">Stop any time. Your plan stays free.</div></div>';
+ } else if(S.booked){
+  h+=guideCard+'<div class="card gold"><div class="lbl2">Your call</div><div class="big" style="margin-top:4px">'+SLOTS[S.slot]+'</div><div class="cs" style="color:var(--ink)">20 minutes · voice call</div><button class="btn" style="margin-top:12px" data-act="ov" data-v="call">'+ic('phone')+' Join call (preview)</button></div><div class="card"><div class="ct">Before the call</div><div class="cs">Tvisha has read your plan and what you told us. You can add one question.</div><div class="fld"><input class="inp" placeholder="One question for Tvisha (optional)"></div></div><style>.lbl2{font-size:11px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--gold-ink)}</style>';
+ } else {
+  h+=guideCard+'<div class="card"><div class="ct">What you get</div>'+['A real person who has read your plan','20 minutes, one clear next step in writing','Fixed price, no meter running'].map(function(t){return '<div class="vp" style="padding:8px 0;grid-template-columns:30px 1fr"><span class="ib" style="width:28px;height:28px;border-radius:9px;background:var(--green-soft);color:var(--green)">'+ic('check')+'</span><b style="font-size:14px;font-weight:500">'+t+'</b></div>'}).join('')+'</div>'+
+  '<div class="card"><div class="ct">Pick a time</div><div class="opts" style="margin-top:10px">'+SLOTS.map(function(s,i){return '<button class="opt" data-act="slot" data-v="'+i+'" aria-pressed="'+(S.slot===i)+'">'+s+'</button>'}).join('')+'</div></div>'+
+  '<button class="btn gold" data-act="'+(S.paid?'pay':'needplan')+'" data-v="guide">Book call · ₹499<small>20 minutes · fixed price</small></button>';
+ }
+ return h+'</div>'}
+TAB.more=function(){var d=SIT[S.sit];
+ var R=[['year','Year Map','Your next twelve months, month by month','₹999','cal'],['match','Two-chart Match','How two charts work together','₹599','people'],['timing','Timing Check','Is this a good week for this decision?','₹299','bell']];
+ var h='<div class="pgt"><h1>Services</h1><p>Everything in one place</p></div><div class="h2">Free for you</div><div class="sec" style="margin-top:6px"><div class="card lst"><button class="li" data-act="today"><span class="ib" style="background:var(--gold-soft);color:var(--gold-ink)">'+ic('flame')+'</span><span><b>Daily note</b><span class="d">A new one every morning</span></span><span class="chip ok">Free</span></button><button class="li" data-act="ov" data-v="chart"><span class="ib">'+ic('chart')+'</span><span><b>Your birth chart</b><span class="d">Plain-language guide</span></span><span class="chip ok">Free</span></button><button class="li" data-act="toast" data-v="A 7-day streak unlocks a free Timing Check"><span class="ib">'+ic('bell')+'</span><span><b>Streak reward</b><span class="d">Day 7: a free Timing Check</span></span><span class="chip g">'+(S.streak+(S.td.done?1:0))+'/7</span></button></div></div><div class="h2">Talk to someone</div><div class="sec" style="margin-top:6px"><div class="card lst"><button class="li" data-act="tab" data-v="guide"><span class="ib">'+ic('guide')+'</span><span><b>Call with a guide</b><span class="d">20 minutes, voice call</span></span><span class="pr">₹499</span></button><button class="li" data-act="'+(S.member?'toast':'pay')+'" data-v="'+(S.member?'You are already in Guide Circle':'circle')+'"><span class="ib">'+ic('people')+'</span><span><b>Guide Circle</b><span class="d">Your own guide, every month</span></span><span class="pr">₹699<br><span class="d" style="font-weight:400">per month</span></span></button><button class="li" data-act="ov" data-v="session"><span class="ib">'+ic('scale')+'</span><span><b>Decision Session</b><span class="d">One hour, two experts</span></span><span class="pr">₹2,500</span></button></div></div>';
+ h+='<div class="h2">Reports</div><div class="sec" style="margin-top:6px"><div class="card lst">'+R.map(function(r){return '<button class="li" data-act="ov" data-v="report:'+r[0]+'"><span class="ib">'+ic(r[4])+'</span><span><b>'+r[1]+'</b><span class="d">'+r[2]+'</span></span><span class="pr">'+(S.owned[r[0]]?'<span class="chip ok">Added</span>':r[3])+'</span></button>'}).join('')+'</div></div>';
+ h+='<div class="h2">Retreats</div><div class="sec" style="margin-top:6px"><div class="card lst"><button class="li" data-act="ov" data-v="retreat"><span class="ib" style="background:#F6E3D6;color:#C2653F">'+ic('leaf')+'</span><span><b>Antaramani retreats</b><span class="d">A few days away, with a plan to leave with</span></span><span class="pr">from ₹25,000</span></button></div></div>';
+ return h+'<div class="sec"><button class="lnk" style="justify-self:center" data-act="ov" data-v="engine">How your advice is made</button></div>'}
+SCR.app=function(){return TAB[S.tab]()};
+/* ---------------- overlays ---------------- */
+var OV={};
+function ovTop(t,right){return '<div class="ovtop"><button class="back" data-act="close">'+ic('back')+'Back</button><b style="font-size:15px">'+t+'</b><span style="width:60px;text-align:right">'+(right||'')+'</span></div>'}
+OV.chart=function(){return ovTop('Your birth chart')+'<div class="sec"><div class="card ink" style="padding:10px"><svg id="wheel" viewBox="0 0 340 340" style="width:100%;display:block" role="img" aria-label="Birth chart"></svg></div>'+
+ [['Rising: Aquarius','How you come across to others'],['Moon: Pisces','How you feel and what you need'],['Life number: 4','Your steady, builder rhythm']].map(function(r){return '<div class="card" style="padding:12px 16px"><div class="ct" style="font-size:15px">'+r[0]+'</div><div class="cs" style="margin:0">'+r[1]+'</div></div>'}).join('')+'<p class="cs" style="font-size:12px;text-align:center">Calculated for 14 Mar 1994, 6:20 AM, Bengaluru (Lahiri, whole sign).</p></div>'}
+function drawWheel(){var svg=$('#wheel');if(!svg)return;var cx=170,cy=170,asc=326,R=160,r1=124;var SG=['Ar','Ta','Ge','Cn','Le','Vi','Li','Sc','Sg','Cp','Aq','Pi'];
+ function ang(l){return ((l-asc)%360+360)%360}function pt(a,r){var t=a*Math.PI/180;return [cx-r*Math.cos(t),cy+r*Math.sin(t)]}
+ var h='<circle cx="170" cy="170" r="160" fill="none" stroke="rgba(244,201,184,.5)"/><circle cx="170" cy="170" r="124" fill="none" stroke="rgba(244,201,184,.3)"/><circle cx="170" cy="170" r="88" fill="none" stroke="rgba(255,255,255,.1)"/>';
+ for(var i=0;i<12;i++){var a0=ang(i*30),p0=pt(a0,r1),p1=pt(a0,R),pm=pt(a0+15,142);h+='<line x1="'+p0[0]+'" y1="'+p0[1]+'" x2="'+p1[0]+'" y2="'+p1[1]+'" stroke="rgba(244,201,184,.4)"/><text x="'+pm[0]+'" y="'+(pm[1]+4)+'" text-anchor="middle" font-size="11" fill="'+(i===10?'#F2A93B':'#C9CCE8')+'" font-family="Inter" font-weight="'+(i===10?700:400)+'">'+SG[i]+'</text>'}
+ h+='<line x1="10" y1="170" x2="170" y2="170" stroke="#F2A93B" stroke-dasharray="3 3"/><text x="14" y="162" font-size="10" fill="#F2A93B" font-family="Inter" font-weight="700">Rising</text>';
+ [['Su',329.4,100,'#FFD27A'],['Mo',348.6,100,'#FBF5E6'],['Ma',311.4,100,'#F4A08A'],['Me',302.4,100,'#9ED8C0'],['Ju',200.6,100,'#F2A93B'],['Ve',343,80,'#F4C9B8'],['Sa',311.5,78,'#A9ACE6'],['Ra',213.5,100,'#C9B5FF'],['Ke',33.5,100,'#C9B5FF']].forEach(function(p){var q=pt(ang(p[1]),p[2]);h+='<circle cx="'+q[0]+'" cy="'+q[1]+'" r="9" fill="#14163f" stroke="'+p[3]+'" stroke-width="1.6"/><text x="'+q[0]+'" y="'+(q[1]+3.5)+'" text-anchor="middle" font-size="9" font-weight="700" fill="'+p[3]+'" font-family="Inter">'+p[0]+'</text>'});
+ h+='<use href="#logo" x="148" y="148" width="44" height="44" style="color:#FBF5E6"/>';svg.innerHTML=h}
+OV.today=function(){var t=S.td,q=dly(),top=ovTop('Today’s note');
+ if(t.stage===0)return top+'<div class="sec" style="margin-top:20px"><div><div class="lbl2" style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--gold-ink)">Wed 25 Nov</div><h1 class="big" style="font-size:26px;margin-top:4px">'+greet()+', '+S.name+'. How are you today?</h1><p class="cs">One tap. Your note changes with your mood.</p></div><div class="mood">'+[['😔','Heavy'],['🙂','Okay'],['😄','Good']].map(function(m,i){return '<button data-act="mood" data-v="'+i+'" aria-pressed="'+(t.mood===i)+'"><b>'+m[0]+'</b>'+m[1]+'</button>'}).join('')+'</div></div>';
+ if(t.stage===1)return top+'<div class="sec" style="margin-top:20px"><h1 class="big" style="font-size:24px;text-align:center">Today’s card for you</h1><button class="dcard" data-act="reveal" aria-label="Reveal today’s card"><svg class="lg" aria-hidden="true"><use href="#logo"/></svg><div class="tap">Tap to reveal</div></button></div>';
+ if(t.stage===2)return top+'<div class="sec" style="margin-top:14px"><div class="dcard rev" style="height:auto;min-height:230px"><div><div class="lbl2" style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--gold-ink)">Carry this today</div><div class="big" style="margin-top:8px">'+q.line+'</div></div></div>'+
+  '<div class="card"><div class="ct">Why today</div><div class="cs">'+q.ins+'</div></div>'+
+  '<div class="card gold"><div class="lbl2" style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--gold-ink)">One small thing</div><div class="ct" style="margin-top:6px">'+q.act+'</div></div>'+
+  '<div class="card"><div style="display:flex;gap:12px;align-items:center"><span class="ib" style="width:42px;height:42px;border-radius:13px;background:var(--soft);display:grid;place-items:center">'+ic('bell')+'</span><div><div class="ct" style="font-size:14.5px">Good hour: '+q.hour+'</div><div class="cs" style="margin:0">'+q.hl+'</div></div></div></div></div><div class="fixed"><button class="btn gold" data-act="tdone">I’ll do it today</button><button class="btn line" data-act="share">Share today’s card</button></div>';
+ var n=S.streak+1;return top+'<div class="sec" style="margin-top:30px;text-align:center"><svg class="okc" viewBox="0 0 64 64"><circle cx="32" cy="32" r="29"/><path d="M19 33l9 9 17-19"/></svg><h1 class="big" style="font-size:26px">'+n+' day streak</h1><p class="cs">See you tomorrow at 8:00 AM, '+S.name+'.</p>'+wkRow()+'<div class="card" style="text-align:left"><div class="rwd"><span class="gift">🎁</span><div style="flex:1"><div class="ct" style="font-size:14.5px">'+(7-n)+' more days to a free Timing Check</div><div class="prog gd" style="margin-top:6px"><i style="width:'+(n/7*100)+'%"></i></div></div></div></div><div class="card" style="text-align:left"><div class="lbl2" style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--gold-ink)">Tomorrow, 8:00 AM</div><div class="cs" style="color:var(--ink)">Your next note will arrive on WhatsApp or as a notification, whichever you pick.</div></div></div><div class="fixed"><button class="btn" data-act="tclose">Back to home</button></div>'}
+OV.profile=function(){return ovTop('Your profile')+'<div class="sec"><div class="card" style="display:flex;gap:14px;align-items:center"><div class="av" style="width:56px;height:56px;font-size:20px">'+initials()+'</div><div><div class="ct" style="font-size:18px">'+S.name+'</div><div class="cs" style="margin:0">14 Mar 1994 · 6:20 AM · Bengaluru</div></div></div>'+
+ '<div class="card"><div class="ct">Your life right now</div><div class="chips" style="margin:10px 0">'+ctxChips().map(function(c){return '<span class="chip">'+c+'</span>'}).join('')+(S.note?'<span class="chip g">“'+S.note+'”</span>':'')+'</div><button class="btn soft" data-act="editctx">Update my details</button><p class="cs" style="font-size:12px">Your guide checks these with you at every check-in.</p></div>'+
+ '<div class="card lst"><button class="li" data-act="ov" data-v="chart"><span class="ib">'+ic('chart')+'</span><span><b>My birth chart</b></span><span>'+ic('chev')+'</span></button><button class="li" data-act="ov" data-v="engine"><span class="ib">'+ic('doc')+'</span><span><b>How my advice is made</b></span><span>'+ic('chev')+'</span></button></div><p class="cs" style="text-align:center;font-size:12px">Your birth details stay private. You can delete them any time.</p></div>'}
+OV.engine=function(){return ovTop('How your advice is made')+'<div class="sec"><p class="cs" style="margin:0 4px">Three layers. Your facts come first.</p>'+
+ '<div class="card ly"><span class="n">1</span><div><b>What you tell us</b><p>Your life right now: status, work, family, what you have already tried. Asked at the start and at every check-in.</p></div></div><div class="cn"></div>'+
+ '<div class="card ly"><span class="n">2</span><div><b>Our practice playbooks</b><p>Step-by-step plans for each situation and stage, designed by credentialed coaches and counsellors on our team. Not by astrologers.</p></div></div><div class="cn"></div>'+
+ '<div class="card ly"><span class="n">3</span><div><b>Astrology sets the timing</b><p>Your chart decides when, and how to frame it. Your guide delivers it, checks it fits, and adjusts.</p></div></div>'+
+ '<div class="card"><div class="ct" style="font-size:14.5px">Guardrails</div><div class="chips" style="margin-top:8px"><span class="chip g">Your facts override the chart</span><span class="chip">A human reviews every plan</span><span class="chip">No predictions of health, death or results</span><span class="chip">You can always say “not quite”</span></div></div></div>'}
+OV.report=function(k){var own=S.owned[k],R={year:['Year Map','₹999','Your next twelve months, month by month.'],match:['Two-chart Match','₹599','How two charts work together. No score out of 36.'],timing:['Timing Check','₹299','Is this a good week for this decision?']}[k];
+ var vis='';
+ if(k==='year'){var C=['#CDD0EA','#CDD0EA','#F4C9B8','#F4C9B8','#F2A93B','#F2A93B','#F2A93B','#1C1F4D','#1C1F4D','#1C1F4D','#F4C9B8','#F4C9B8'],H=[32,38,48,54,70,84,96,76,66,60,54,50],M=['Dec','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov'];
+  vis='<div class="card"><div class="ct">Dec 2026 to Nov 2027</div><div class="ribbon" id="ribbon">'+H.map(function(h,i){return '<button style="height:'+h+'%;background:'+C[i]+'" data-act="mo" data-v="'+i+'" aria-label="'+M[i]+'" aria-pressed="false"></button>'}).join('')+'</div><div class="mlab">'+'DJFMAMJJASON'.split('').map(function(m){return '<span>'+m+'</span>'}).join('')+'</div><p class="cs" id="moline" style="min-height:40px;color:var(--ink)">Tap a month to see what to do.</p><div class="legend"><span><i style="background:#CDD0EA"></i>Reflect</span><span><i style="background:#F4C9B8"></i>Build</span><span><i style="background:#F2A93B"></i>Commit</span><span><i style="background:#1C1F4D"></i>Move</span></div></div>'}
+ if(k==='match')vis='<div class="card"><div style="height:130px;position:relative"><div style="position:absolute;left:50px;top:10px;width:110px;height:110px;border-radius:50%;background:rgba(232,165,138,.7)"></div><div style="position:absolute;right:50px;top:10px;width:110px;height:110px;border-radius:50%;background:rgba(242,169,59,.65);mix-blend-mode:multiply"></div></div><div class="ct">Where you fit easily, where you will need to talk, and what to do about it.</div><p class="cs">For a partner, a parent or a business partner.</p></div>';
+ if(k==='timing'){var G=[9,10,11,16,17],P=[14,15,22],cal='<span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span><button disabled></button>';for(var d=1;d<=31;d++)cal+='<button data-act="day" data-v="'+d+'" class="'+(G.indexOf(d)>-1?'g':(P.indexOf(d)>-1?'p':''))+'" aria-pressed="false">'+d+'</button>';
+  vis='<div class="card"><div class="ct">December 2026</div><div class="cal" id="cal">'+cal+'</div><p class="cs" id="dayline" style="min-height:40px;color:var(--ink)">Tap a day.</p><div class="legend"><span><i style="background:#E3F4EA"></i>Good day</span><span><i style="background:#FEF3DD"></i>Prepare first</span></div></div>'}
+ return ovTop(R[0])+'<div class="sec"><div class="card"><div class="ct" style="font-size:18px">'+R[0]+'</div><div class="cs">'+R[2]+'</div><div class="chips" style="margin-top:8px"><span class="chip g">Reviewed by a guide</span><span class="chip">No call needed</span></div></div>'+vis+'</div><div class="fixed">'+(own?'<button class="btn" disabled>Added to your plan</button>':'<button class="btn gold" data-act="pay" data-v="'+k+'">Add to my plan · '+R[1]+'</button>')+'</div>'}
+OV.session=function(){var d=SIT[S.sit];return ovTop('Decision Session')+'<div class="sec"><div class="card"><div class="lbl2" style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--gold-ink)">Your question</div><div class="big" style="margin-top:6px">'+qFor()+'</div></div>'+
+ '<div class="card"><div class="ct">Which way do you lean?</div><input type="range" min="-100" max="100" value="0" id="lean" aria-label="Which way do you lean" style="margin-top:6px"><div style="display:flex;justify-content:space-between;font-size:12.5px;color:var(--mut)"><span>'+d.lean[0]+'</span><span>'+d.lean[1]+'</span></div><p class="cs" id="leantxt" style="color:var(--ink);min-height:40px">Slide to show what matters more. Your guide will test it.</p></div>'+
+ '<div class="card"><div class="ct">Who you meet</div><div class="two" style="margin-top:10px"><div style="text-align:center"><div class="av" style="margin:0 auto 6px">SA</div><b style="font-size:14px">Senior astrologer</b><div class="cs" style="margin:0">Reads your timing</div></div><div style="text-align:center"><div class="av" style="margin:0 auto 6px;background:var(--gold)">CC</div><b style="font-size:14px">'+d.coach.charAt(0).toUpperCase()+d.coach.slice(1)+'</b><div class="cs" style="margin:0">Tests the options</div></div></div></div>'+
+ '<div class="card"><div class="ct">The 60 minutes</div>'+[['0–10','Your story and what matters most'],['10–30','What your chart says about timing'],['30–50','Both paths, side by side'],['50–60','Your decision checklist']].map(function(r){return '<div class="tl" style="grid-template-columns:54px 1fr"><div class="dt">'+r[0]+'</div><div style="font-size:14px">'+r[1]+'</div></div>'}).join('')+'<p class="cs" style="font-size:12px">You get a written summary within 24 hours and a follow-up at 30 days. We compare paths. We do not predict outcomes.</p></div></div>'+
+ '<div class="fixed">'+(S.sessionBooked?'<button class="btn" disabled>Booked</button>':'<button class="btn gold" data-act="pay" data-v="session">Book · ₹2,500</button>')+'</div>'}
+OV.retreat=function(){return '<div class="sun"><svg viewBox="0 0 400 150" preserveAspectRatio="none" aria-hidden="true"><circle cx="280" cy="86" r="34" fill="#F7D9A8"/><path d="M0 100 C80 70 150 96 220 80 C290 66 340 90 400 76 V150 H0Z" fill="#7F9584" opacity=".7"/><path d="M0 120 C90 98 170 120 260 108 C320 100 370 114 400 108 V150 H0Z" fill="#263529"/></svg><div class="ovtop" style="position:absolute;left:0;right:0;top:0"><button class="back" style="color:#fff" data-act="close">'+ic('back')+'Back</button><span></span><span></span></div></div>'+
+ '<div class="sec"><div><div class="lbl2" style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:#C2653F">Antaramani · Your Inner Sanctuary</div><h1 class="big" style="font-size:25px;margin-top:4px">A few days away, '+S.name+'</h1></div>'+
+ '<div class="card"><div style="display:flex;gap:12px;align-items:center"><button class="play" id="play" aria-label="Play voice note from Tvisha"><svg viewBox="0 0 24 24" id="playic"><path d="M8 5v14l11-7z"/></svg></button><div class="wf" id="wf"></div><span class="cs" id="vt" style="margin:0">0:14</span></div><p class="cs" id="cap2" style="color:var(--ink);min-height:44px;margin-top:10px">Voice note from Tvisha, your guide. Tap play.</p></div>'+
+ '<div class="card"><div class="ct">Aarambh retreat</div><div class="cs">2 nights, Western Ghats, twin sharing. Guided practice, time in nature, and a plan you leave with. Dates to be confirmed.</div><div style="margin-top:10px;display:grid;gap:6px;font-size:14px"><div style="display:flex;justify-content:space-between"><span>Price per person</span><b>₹25,000</b></div><div style="display:flex;justify-content:space-between;color:var(--mut)"><span>Credit for your spend so far (max ₹2,500)</span><b>− ₹2,500</b></div><div style="display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:8px;font-family:var(--serif);font-size:18px"><span>You pay</span><b>₹22,500</b></div></div></div></div>'+
+ '<div class="fixed"><button class="btn gold" style="background:#C2653F;color:#fff" data-act="toast" data-v="Reserved. Antaramani will confirm on WhatsApp.">Reserve my spot</button><button class="btn line" data-act="toast" data-v="Message sent to Tvisha">Ask Tvisha first</button></div>'}
+var callT,csec=522;
+OV.call=function(){return '<div class="call" style="min-height:100%"><div class="ovtop" style="padding-top:52px"><span></span><span class="chip g">Live</span><span></span></div><div class="pulse">TR</div><div style="text-align:center"><div class="big" style="color:#fff">Tvisha R.</div><div class="cs" style="color:#C9CCE8" id="timer">08:42 of 20:00</div></div>'+
+ '<div style="margin:22px 16px 0" class="card"><div class="lbl2" style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--gold-ink)">Your plan, on screen</div><p class="cs" style="color:var(--ink)">'+SIT[S.sit].note+'</p></div>'+
+ '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin:28px 22px"><div><button class="cbtn" data-act="toast" data-v="Muted">'+ic('mic')+'</button><div class="cl">Mute</div></div><div><button class="cbtn" data-act="toast" data-v="Speaker on">'+ic('spk')+'</button><div class="cl">Speaker</div></div><div><button class="cbtn end" data-act="endcall" aria-label="End call">'+ic('phone')+'</button><div class="cl">End</div></div></div></div>'}
+function startCall(){stopCall();csec=522;callT=setInterval(function(){csec=csec>=1200?522:csec+1;var e=$('#timer');if(e)e.textContent=(Math.floor(csec/60)<10?'0':'')+Math.floor(csec/60)+':'+(csec%60<10?'0':'')+(csec%60)+' of 20:00'},1000)}
+function stopCall(){clearInterval(callT)}
+/* voice note */
+var vpl=false,vt=0,vint;
+function initVoice(){vt=0;vpl=false;clearInterval(vint);var h='';for(var i=0;i<34;i++)h+='<i style="--h:'+(6+Math.abs(Math.sin(i*1.7)+Math.sin(i*.6))*12)+'px"></i>';$('#wf').innerHTML=h;$('#play').onclick=playVoice}
+function vstop(){vpl=false;clearInterval(vint);var e=$('#playic');if(e)e.innerHTML='<path d="M8 5v14l11-7z"/>'}
+function playVoice(){if(vpl){vstop();return}vpl=true;if(vt>=14)vt=0;$('#playic').innerHTML='<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>';var n=S.name,L=[[0,'Hi '+n+', it is Tvisha.'],[3,'I have been thinking about your April window.'],[7,'You are doing the steps. Before you commit, a few quiet days could help.'],[11,'No pressure. Only if it feels right.']];
+ vint=setInterval(function(){vt+=.25;var b=$$('#wf i');b.forEach(function(x,i){x.classList.toggle('p',i/b.length<vt/14)});var s=Math.max(0,14-Math.floor(vt));$('#vt').textContent='0:'+(s<10?'0':'')+s;var c='';L.forEach(function(l){if(vt>=l[0])c=l[1]});$('#cap2').textContent=c||'…';if(vt>=14){vstop();vt=0;$$('#wf i').forEach(function(x){x.classList.remove('p')});$('#vt').textContent='0:14'}},250)}
+/* ---------------- payment ---------------- */
+function sheetHtml(p){var it=ITEMS[p.item];
+ if(p.stage==='wait')return '<div class="grab"></div><div class="spin"></div><div style="text-align:center;font-weight:600;padding-bottom:24px">Processing payment…</div>';
+ if(p.stage==='done')return '<div class="grab"></div><svg class="okc" viewBox="0 0 64 64"><circle cx="32" cy="32" r="29"/><path d="M19 33l9 9 17-19"/></svg><div style="text-align:center;font-weight:700;font-size:18px">Payment successful</div><div class="cs" style="text-align:center;padding-bottom:18px">'+it[0]+' · ₹'+it[1].toLocaleString('en-IN')+'</div>';
+ return '<div class="grab"></div><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">Confirm payment</b><button data-act="paycancel" aria-label="Close" style="padding:6px">'+ic('close')+'</button></div><div class="card" style="margin-top:12px;padding:14px"><div style="display:flex;justify-content:space-between"><span style="font-weight:600">'+it[0]+'</span><b>₹'+it[1].toLocaleString('en-IN')+'</b></div></div>'+
+ '<button class="meth" data-act="meth" data-v="0" aria-pressed="'+(p.m===0)+'">UPI (GPay, PhonePe, Paytm)<span class="rad"></span></button><button class="meth" data-act="meth" data-v="1" aria-pressed="'+(p.m===1)+'">Card<span class="rad"></span></button><button class="meth" data-act="meth" data-v="2" aria-pressed="'+(p.m===2)+'">Net banking<span class="rad"></span></button>'+
+ '<button class="btn gold" style="margin-top:14px" data-act="paygo">Pay ₹'+it[1].toLocaleString('en-IN')+'</button><p class="cs" style="text-align:center;font-size:12px;margin-top:8px">Secure payment. Prototype only, no money moves.</p>'}
+function openPay(item){S.pay={item:item,stage:'pick',m:0};renderSheet()}
+function paid(item){switch(item){
+ case 'plan':S.paid=true;S.tab='plan';toast('Plan unlocked. Your guide has reviewed it.');break;
+ case 'guide':S.booked=true;toast('Booked for '+SLOTS[S.slot]+'.');break;
+ case 'circle':S.member=true;S.callDone=true;S.paid=true;S.tab='home';S.ov=null;toast('Welcome to Guide Circle.');break;
+ case 'asks':S.ask.extra=5;S.tab='ask';toast('5 questions added.');break;
+ case 'session':S.sessionBooked=true;toast('Decision Session booked. Your guide will confirm the time.');break;
+ default:S.owned[item]=true;toast(ITEMS[item][0]+' added. Ready within a day.')}}
+function doAsk(idx,q){var A=S.ask;if(A.used&&A.extra<1){openPay('asks');return}if(A.used)A.extra--;else A.used=true;A.thinking=true;A.hist.push(q);render(true);setTimeout(function(){A.thinking=false;A.cur=ansFor(idx,q);if(S.tab==='ask'&&!S.ov)render(true)},1300)}
+/* ---------------- events ---------------- */
+$('#app').addEventListener('click',function(e){var b=e.target.closest('[data-act]');if(!b)return;var a=b.dataset.act,v=b.dataset.v;
+ switch(a){
+ case 'go':S.screen=v;S.ov=null;render();break;
+ case 'tab':S.tab=v;S.ov=null;render();break;
+ case 'ov':S.ov=v;renderOv();break;
+ case 'close':S.ov=null;render(true);break;
+ case 'today':S.td.stage=S.td.done?2:0;S.ov='today';renderOv();break;
+ case 'mood':S.td.mood=+v;renderOv();setTimeout(function(){if(S.ov==='today'&&S.td.stage===0){S.td.stage=1;renderOv()}},350);break;
+ case 'reveal':S.td.stage=2;renderOv();break;
+ case 'tdone':S.td.done=true;S.td.stage=3;renderOv();break;
+ case 'tclose':S.ov=null;render();break;
+ case 'share':toast('Card saved. Share it on WhatsApp or Instagram.');break;
+ case 'range':S.range=v;render(true);break;
+ case 'person':if(v==='You')S.ov='chart';else if(v==='add'){toast('Add a family member with their name and birth details.');break}else S.ov='report:match';renderOv();break;
+ case 'askchip':doAsk(+v,ASKQ[S.sit][+v]);break;
+ case 'asksend':var ip=$('#f-ask'),tx=ip&&ip.value.trim();if(!tx){toast('Type a question, or tap one below.');break}doAsk(0,tx);break;
+ case 'wa':toast('In the live product this opens WhatsApp.');break;
+ case 'toast':toast(v);break;
+ case 'sit':S.sit=v;render(true);break;
+ case 'ctx':S.c[S.sit][+b.dataset.q]=+b.dataset.o;render(true);break;
+ case 'fit':S.fit=v;render(true);break;
+ case 'fixsend':S.fit='sent';render(true);toast('Sent to your guide. Your reading will be adjusted.');break;
+ case 'step':S.steps[+v]=!S.steps[+v];render(true);break;
+ case 'prac':S.practice=(+v+1===S.practice)?+v:+v+1;render(true);break;
+ case 'slot':S.slot=+v;render(true);break;
+ case 'needplan':toast('Unlock your plan first, so Tvisha can read it.');S.tab='plan';render();break;
+ case 'pay':openPay(v);break;
+ case 'paycancel':S.pay=null;renderSheet();break;
+ case 'meth':S.pay.m=+v;renderSheet();break;
+ case 'paygo':S.pay.stage='wait';renderSheet();setTimeout(function(){if(!S.pay)return;S.pay.stage='done';renderSheet();setTimeout(function(){var it=S.pay&&S.pay.item;S.pay=null;if(it)paid(it);render();},1100)},900);break;
+ case 'chat':S.chat=[v];render(true);break;
+ case 'endcall':S.ov=null;S.callDone=true;S.tab='guide';render();toast('Call complete. Your next step is saved.');break;
+ case 'editctx':S.ov=null;S.screen='context';render();break;
+ case 'mo':$$('#ribbon button').forEach(function(x){x.setAttribute('aria-pressed',x===b)});var N=['Reflect: ask, listen, gather.','Reflect: finish one small proof.','Build: name your one question.','Build: shortlist and prepare.','Commit: the steadier stretch begins.','Commit: decide with proof in hand.','Commit: act, then settle in.','Move: find the new rhythm.','Move: learn fast.','Move: steady the pace.','Build: strengthen what you started.','Build: review the year.'],MM=['Dec','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov'];$('#moline').textContent=MM[+v]+' · '+N[+v];break;
+ case 'day':$$('#cal button').forEach(function(x){x.setAttribute('aria-pressed',x===b)});$('#dayline').textContent=b.classList.contains('g')?'Dec '+v+': a good day for this. Go ahead.':(b.classList.contains('p')?'Dec '+v+': prepare first, decide a day later.':'Dec '+v+': neutral. Nothing in the way.');break;
+ }});
+document.addEventListener('input',function(e){var t=e.target;if(t.id==='f-name'){S.name=t.value.trim()||'Friend'}if(t.id==='f-note'){S.note=t.value.trim()}if(t.id==='lean'){var d=SIT[S.sit],v=+t.value;$('#leantxt').textContent=Math.abs(v)<12?'Evenly balanced. Your guide will help you see what tips it.':'You lean towards '+(v<0?d.lean[0]:d.lean[1]).toLowerCase()+'. Your guide will test that gently.'}});
+/* ---------------- dock ---------------- */
+var STEPS=[
+ {id:'welcome',t:'Welcome',p:'Free',see:'One promise, three plain steps, one button.',up:'A reel, ad or friend sends her here at a moment of need.',set:function(){S.screen='welcome'}},
+ {id:'about',t:'Sign up',p:'Free',see:'Three short steps: about you, what brings you here, your life right now. Progress shown.',up:'Short, clear, and it asks about her real situation.',set:function(){S.screen='about'}},
+ {id:'free',t:'Free summary',p:'Free',see:'Her pattern in plain words, a fit check, and a plan she can see but not yet open.',up:'The pattern feels true. The plan is clearly there.',set:function(){S.screen='app';S.tab='home';S.paid=false}},
+ {id:'daily',t:'Daily note',p:'Free',see:'Every day: a mood tap, today’s card, one small thing, a good hour, and a streak that earns a free report.',up:'A daily habit brings her back. The plan and the guide are one tap away.',set:function(){S.screen='app';S.tab='home';S.paid=false;S.ov='today'}},
+ {id:'ask',t:'Ask Divtara',p:'1 free a day',see:'Type or tap a question. A short answer, why, two next steps and the timing. Same question, same answer.',up:'The free daily question builds the habit. More questions are ₹99 for five.',set:function(){S.screen='app';S.tab='ask';S.paid=false}},
+ {id:'plan',t:'Your plan',p:'₹199',see:'A clear page: what we noticed, steps to tick off, her best window, a check-in date.',up:'Plans raise questions, and a button to talk to a guide sits right there.',set:function(){S.screen='app';S.tab='plan';S.paid=true;S.member=false}},
+ {id:'reports',t:'Reports',p:'₹299 to ₹999',see:'A simple list in Services. Each report has a preview and one Add button.',up:'Her plan mentions a date, a person or the year ahead.',set:function(){S.screen='app';S.tab='more';S.paid=true;S.member=false}},
+ {id:'guide',t:'Guide call',p:'₹499',see:'Tvisha’s profile, what she gets, a time, then pay. After booking: join the call, then a summary.',up:'Tvisha offers a monthly check-in at the end of the call.',set:function(){S.screen='app';S.tab='guide';S.paid=true;S.member=false;S.booked=false;S.callDone=false}},
+ {id:'circle',t:'Guide Circle',p:'₹699 / month',see:'A home with her next call, this month’s practice, her road ahead and Tvisha’s messages.',up:'A big decision arrives and her guide offers a Decision Session.',set:function(){S.screen='app';S.tab='home';S.paid=true;S.member=true;S.callDone=true}},
+ {id:'session',t:'Decision Session',p:'₹2,500',see:'Her own question, a lean slider, who she meets, the 60 minutes, then pay.',up:'Her plan, timing and guide all point to a pause.',set:function(){S.screen='app';S.tab='more';S.paid=true;S.member=true;S.ov='session'}},
+ {id:'retreat',t:'Retreat',p:'₹25,000',see:'A voice note from her guide and a clear price with her credit shown.',up:'The end of the ladder, not its engine. Most will never need it.',set:function(){S.screen='app';S.tab='more';S.paid=true;S.member=true;S.ov='retreat'}},
+ {id:'engine',t:'Behind the scenes',p:'The engine',see:'Her facts, our practice playbooks, and astrology for timing.',up:'For you, not for her: this is what the company builds and owns.',set:function(){S.screen='app';S.tab='more';S.ov='engine'}}
+];
+var cur=0;
+$('#steps').innerHTML=STEPS.map(function(s,i){return '<button class="st" data-i="'+i+'"><i>'+(i+1)+'</i><span>'+s.t+'</span><em>'+(s.p==='Free'||s.p==='The engine'?'':s.p)+'</em></button>'}).join('');
+$('#steps').addEventListener('click',function(e){var b=e.target.closest('button.st');if(b){jump(+b.dataset.i);$('#dock').classList.remove('open')}});
+function jump(i){if(i<0||i>=STEPS.length)return;cur=i;S.ov=null;S.pay=null;S.steps=[false,false,false];S.fit=null;S.chat=null;S.td={stage:0,mood:null,done:false,act:false};S.ask={cur:null,thinking:false,used:false,extra:0,hist:[]};STEPS[i].set();render()}
+function syncDock(){$$('#steps button').forEach(function(b){b.setAttribute('aria-current',+b.dataset.i===cur)});var s=STEPS[cur];$('#i-price').textContent=s.p;$('#i-see').textContent=s.see;$('#i-up').textContent=s.up;$('#prev').disabled=cur===0;$('#next').disabled=cur===STEPS.length-1}
+$('#prev').onclick=function(){jump(cur-1)};$('#next').onclick=function(){jump(cur+1)};
+$('#jbtn').onclick=function(){$('#dock').classList.toggle('open')};
+render();
+})();
+</script>
+</body>
+</html>
