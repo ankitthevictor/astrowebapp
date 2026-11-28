@@ -26,8 +26,8 @@ service cloud.firestore {
 
     function isVerifiedUser() {
       return isSignedIn() && (
-        request.auth.token.phone_number != null ||
-        request.auth.token.email_verified == true
+        ('phone_number' in request.auth.token && request.auth.token.phone_number != null) ||
+        ('email_verified' in request.auth.token && request.auth.token.email_verified == true)
       );
     }
 
@@ -37,19 +37,50 @@ service cloud.firestore {
 
     function isAdmin() {
       return isSignedIn() && (
-        request.auth.token.role == 'admin' ||
-        request.auth.token.admin == true ||
-        (request.auth.token.email == 'ankit.iitv@gmail.com' && request.auth.token.email_verified == true) ||
+        ('role' in request.auth.token && request.auth.token.role == 'admin') ||
+        ('admin' in request.auth.token && request.auth.token.admin == true) ||
+        (
+          'email' in request.auth.token
+          && request.auth.token.email == 'ankit.iitv@gmail.com'
+          && 'email_verified' in request.auth.token
+          && request.auth.token.email_verified == true
+        ) ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
 
     function isGuide() {
       return isSignedIn() && (
-        request.auth.token.role == 'guide' ||
-        request.auth.token.guide == true ||
+        ('role' in request.auth.token && request.auth.token.role == 'guide') ||
+        ('guide' in request.auth.token && request.auth.token.guide == true) ||
         exists(/databases/$(database)/documents/guides/$(request.auth.uid))
       );
+    }
+
+    function isNumber(v) {
+      return v is int || v is float;
+    }
+
+    function isSituationKey(v) {
+      return v in ['career', 'love', 'money', 'family', 'decision', 'stuck'];
+    }
+
+    function isContentStatus(v) {
+      return v in ['DRAFT', 'ACTIVE', 'INACTIVE'];
+    }
+
+    function isPackStatus(v) {
+      return v in ['in_review', 'changes_requested', 'released'];
+    }
+
+    function isValidStepCompletions(arr) {
+      return arr is list
+        && arr.size() == 5
+        && arr[0] is bool
+        && arr[1] is bool
+        && arr[2] is bool
+        && arr[3] is bool
+        && arr[4] is bool;
     }
 
     // ---- Validation Blueprints ----
@@ -63,6 +94,15 @@ service cloud.firestore {
         && c.acceptedAt is timestamp;
     }
 
+    function isUnchangedConsent(inc, ex) {
+      return inc is map
+        && ex is map
+        && inc.isOver18 == ex.isOver18
+        && inc.acceptedDataUse == ex.acceptedDataUse
+        && inc.policyVersion == ex.policyVersion
+        && inc.acceptedAt == ex.acceptedAt;
+    }
+
     function isValidBirthPlace(bp) {
       return bp is map
         && bp.keys().hasAll(['city', 'state', 'country', 'lat', 'lng', 'source'])
@@ -70,17 +110,17 @@ service cloud.firestore {
         && bp.city is string && bp.city.size() >= 1 && bp.city.size() <= 100
         && bp.state is string && bp.state.size() <= 100
         && bp.country is string && bp.country.size() >= 1 && bp.country.size() <= 60
-        && bp.lat is number && bp.lat >= -90 && bp.lat <= 90
-        && bp.lng is number && bp.lng >= -180 && bp.lng <= 180
+        && isNumber(bp.lat) && bp.lat >= -90 && bp.lat <= 90
+        && isNumber(bp.lng) && bp.lng >= -180 && bp.lng <= 180
         && bp.source in ['cities', 'nominatim'];
     }
 
     function isValidContextAnswers(arr) {
       return arr is list
         && arr.size() == 3
-        && arr[0] is int && arr[0] >= 0 && arr[0] <= 10
-        && arr[1] is int && arr[1] >= 0 && arr[1] <= 10
-        && arr[2] is int && arr[2] >= 0 && arr[2] <= 10;
+        && isNumber(arr[0]) && arr[0] >= 0 && arr[0] <= 10
+        && isNumber(arr[1]) && arr[1] >= 0 && arr[1] <= 10
+        && isNumber(arr[2]) && arr[2] >= 0 && arr[2] <= 10;
     }
 
     function isValidBirthTime(bt, confidence) {
@@ -98,9 +138,20 @@ service cloud.firestore {
         && data.timeConfidence in ['exact', 'approximate', 'unknown']
         && isValidBirthTime(data.birthTime, data.timeConfidence)
         && isValidBirthPlace(data.birthPlace)
-        && data.situation in ['career', 'love', 'money', 'family', 'decision', 'stuck']
+        && isSituationKey(data.situation)
         && isValidContextAnswers(data.contextAnswers)
         && data.note is string && data.note.size() <= 90;
+    }
+
+    function isValidOptionalProfileFields(data) {
+      return (!('name' in data) || (data.name is string && data.name.size() >= 1 && data.name.size() <= 60))
+        && (!('birthDate' in data) || (data.birthDate is string && data.birthDate.size() == 10 && data.birthDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+        && (!('timeConfidence' in data) || data.timeConfidence in ['exact', 'approximate', 'unknown'])
+        && (!('birthTime' in data) || ('timeConfidence' in data && isValidBirthTime(data.birthTime, data.timeConfidence)))
+        && (!('birthPlace' in data) || isValidBirthPlace(data.birthPlace))
+        && (!('situation' in data) || isSituationKey(data.situation))
+        && (!('contextAnswers' in data) || isValidContextAnswers(data.contextAnswers))
+        && (!('note' in data) || (data.note is string && data.note.size() <= 90));
     }
 
     function isValidUser(data, uid) {
@@ -117,17 +168,9 @@ service cloud.firestore {
         && data.createdAt is timestamp
         && data.updatedAt is timestamp
         && (
-          data.onboardingCompleted == false
-          || isValidProfileFields(data)
-        )
-        && (!('name' in data) || (data.name is string && data.name.size() >= 1 && data.name.size() <= 60))
-        && (!('birthDate' in data) || (data.birthDate is string && data.birthDate.size() == 10 && data.birthDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
-        && (!('timeConfidence' in data) || data.timeConfidence in ['exact', 'approximate', 'unknown'])
-        && (!('birthTime' in data) || ('timeConfidence' in data && isValidBirthTime(data.birthTime, data.timeConfidence)))
-        && (!('birthPlace' in data) || isValidBirthPlace(data.birthPlace))
-        && (!('situation' in data) || data.situation in ['career', 'love', 'money', 'family', 'decision', 'stuck'])
-        && (!('contextAnswers' in data) || isValidContextAnswers(data.contextAnswers))
-        && (!('note' in data) || (data.note is string && data.note.size() <= 90));
+          (data.onboardingCompleted == true && isValidProfileFields(data))
+          || (data.onboardingCompleted == false && isValidOptionalProfileFields(data))
+        );
     }
 
     function isValidConsentLog(data, uid) {
@@ -156,8 +199,286 @@ service cloud.firestore {
         && data.searchName is string && data.searchName.size() >= 1 && data.searchName.size() <= 80
         && data.state is string && data.state.size() >= 1 && data.state.size() <= 80
         && data.country is string && data.country.size() >= 1 && data.country.size() <= 40
-        && data.lat is number && data.lat >= -90 && data.lat <= 90
-        && data.lng is number && data.lng >= -180 && data.lng <= 180;
+        && isNumber(data.lat) && data.lat >= -90 && data.lat <= 90
+        && isNumber(data.lng) && data.lng >= -180 && data.lng <= 180;
+    }
+
+    function isValidFeedback(data) {
+      return data.keys().hasAll(['uid', 'situation', 'userStatus', 'fit', 'comment', 'fitLine', 'summaryHeadline', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'situation', 'userStatus', 'fit', 'comment', 'fitLine', 'summaryHeadline', 'createdAt'])
+        && data.uid is string && isValidId(data.uid)
+        && isSituationKey(data.situation)
+        && data.userStatus is string && data.userStatus.size() <= 80
+        && data.fit in ['yes', 'no']
+        && data.comment is string && data.comment.size() <= 400
+        && data.fitLine is string && data.fitLine.size() <= 400
+        && data.summaryHeadline is string && data.summaryHeadline.size() <= 180
+        && data.createdAt is timestamp;
+    }
+
+    // ---- Content Store Validation Blueprints ----
+    function isValidBaseContent(data, docId) {
+      return data.id is string && data.id == docId
+        && isContentStatus(data.status)
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 40));
+    }
+
+    function isValidSituationDoc(data, docId) {
+      return isValidBaseContent(data, docId)
+        && data.keys().hasAll([
+          'id', 'status', 'key', 'label', 'icon', 'headline_default',
+          'win', 'decision_question', 'call_note', 'lean_left', 'lean_right',
+          'coach_type', 'practice', 'sort_order'
+        ])
+        && data.keys().hasOnly([
+          'id', 'status', 'updatedAt', 'key', 'label', 'icon', 'headline_default',
+          'win', 'decision_question', 'call_note', 'lean_left', 'lean_right',
+          'coach_type', 'practice', 'sort_order'
+        ])
+        && isSituationKey(data.key)
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 60
+        && data.icon is string && data.icon.size() >= 1 && data.icon.size() <= 30
+        && data.headline_default is string && data.headline_default.size() >= 1 && data.headline_default.size() <= 140
+        && data.win is string && data.win.size() >= 1 && data.win.size() <= 140
+        && data.decision_question is string && data.decision_question.size() >= 1 && data.decision_question.size() <= 180
+        && data.call_note is string && data.call_note.size() >= 1 && data.call_note.size() <= 200
+        && data.lean_left is string && data.lean_left.size() >= 1 && data.lean_left.size() <= 40
+        && data.lean_right is string && data.lean_right.size() >= 1 && data.lean_right.size() <= 40
+        && data.coach_type is string && data.coach_type.size() >= 1 && data.coach_type.size() <= 60
+        && data.practice is string && data.practice.size() >= 1 && data.practice.size() <= 140
+        && data.sort_order is int && data.sort_order >= 0 && data.sort_order <= 100;
+    }
+
+    function isValidContextQuestionDoc(data, docId) {
+      return isValidBaseContent(data, docId)
+        && data.keys().hasAll(['id', 'status', 'situation', 'question_index', 'label', 'options', 'default_option'])
+        && data.keys().hasOnly(['id', 'status', 'updatedAt', 'situation', 'question_index', 'label', 'options', 'default_option'])
+        && isSituationKey(data.situation)
+        && data.question_index is int && data.question_index >= 0 && data.question_index <= 5
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 100
+        && data.options is list && data.options.size() >= 2 && data.options.size() <= 8
+        && data.default_option is int && data.default_option >= 0 && data.default_option < data.options.size();
+    }
+
+    function isValidPlaybookDoc(data, docId) {
+      return isValidBaseContent(data, docId)
+        && data.keys().hasAll([
+          'id', 'status', 'situation', 'stage',
+          'step_1', 'due_1', 'step_2', 'due_2', 'step_3', 'due_3',
+          'coach_type', 'practice'
+        ])
+        && data.keys().hasOnly([
+          'id', 'status', 'updatedAt', 'situation', 'stage',
+          'step_1', 'due_1', 'step_2', 'due_2', 'step_3', 'due_3',
+          'coach_type', 'practice'
+        ])
+        && isSituationKey(data.situation)
+        && data.stage is string && data.stage.size() >= 1 && data.stage.size() <= 80
+        && data.step_1 is string && data.step_1.size() >= 1 && data.step_1.size() <= 180
+        && data.due_1 is string && data.due_1.size() >= 1 && data.due_1.size() <= 40
+        && data.step_2 is string && data.step_2.size() >= 1 && data.step_2.size() <= 180
+        && data.due_2 is string && data.due_2.size() >= 1 && data.due_2.size() <= 40
+        && data.step_3 is string && data.step_3.size() >= 1 && data.step_3.size() <= 180
+        && data.due_3 is string && data.due_3.size() >= 1 && data.due_3.size() <= 40
+        && data.coach_type is string && data.coach_type.size() >= 1 && data.coach_type.size() <= 60
+        && data.practice is string && data.practice.size() >= 1 && data.practice.size() <= 160;
+    }
+
+    function isValidDailyNoteDoc(data, docId) {
+      return isValidBaseContent(data, docId)
+        && data.keys().hasAll([
+          'id', 'status', 'situation', 'line', 'insight',
+          'action', 'low_energy_action', 'good_hour_label'
+        ])
+        && data.keys().hasOnly([
+          'id', 'status', 'updatedAt', 'situation', 'line', 'insight',
+          'action', 'low_energy_action', 'good_hour_label', 'hour_window'
+        ])
+        && isSituationKey(data.situation)
+        && data.line is string && data.line.size() >= 1 && data.line.size() <= 140
+        && data.insight is string && data.insight.size() >= 1 && data.insight.size() <= 320
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 200
+        && data.low_energy_action is string && data.low_energy_action.size() >= 1 && data.low_energy_action.size() <= 200
+        && data.good_hour_label is string && data.good_hour_label.size() >= 1 && data.good_hour_label.size() <= 120
+        && (!('hour_window' in data) || (data.hour_window is string && data.hour_window.size() <= 40));
+    }
+
+    function isValidRatingsRuleDoc(data, docId) {
+      return isValidBaseContent(data, docId)
+        && data.keys().hasAll(['id', 'status', 'area', 'transit_condition', 'rating', 'line'])
+        && data.keys().hasOnly(['id', 'status', 'updatedAt', 'area', 'transit_condition', 'rating', 'line', 'range'])
+        && data.area in ['career', 'love', 'money', 'energy']
+        && data.transit_condition is string && data.transit_condition.size() >= 1 && data.transit_condition.size() <= 80
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.line is string && data.line.size() >= 1 && data.line.size() <= 140
+        && (!('range' in data) || data.range in ['today', 'week', 'month']);
+    }
+
+    function isValidTarotDoc(data, docId) {
+      return isValidBaseContent(data, docId)
+        && data.keys().hasAll(['id', 'status', 'card', 'reflection'])
+        && data.keys().hasOnly(['id', 'status', 'updatedAt', 'card', 'reflection', 'arcana', 'number'])
+        && data.card is string && data.card.size() >= 1 && data.card.size() <= 60
+        && data.reflection is string && data.reflection.size() >= 1 && data.reflection.size() <= 200
+        && (!('arcana' in data) || data.arcana in ['major', 'wands', 'cups', 'swords', 'pentacles'])
+        && (!('number' in data) || (data.number is int && data.number >= 0 && data.number <= 78));
+    }
+
+    function isValidAskChipDoc(data, docId) {
+      return isValidBaseContent(data, docId)
+        && data.keys().hasAll(['id', 'status', 'situation', 'question', 'sort_order'])
+        && data.keys().hasOnly(['id', 'status', 'updatedAt', 'situation', 'question', 'sort_order'])
+        && isSituationKey(data.situation)
+        && data.question is string && data.question.size() >= 1 && data.question.size() <= 140
+        && data.sort_order is int && data.sort_order >= 0 && data.sort_order <= 100;
+    }
+
+    function isValidFitLineDoc(data, docId) {
+      return isValidBaseContent(data, docId)
+        && data.keys().hasAll(['id', 'status', 'situation', 'user_status', 'line'])
+        && data.keys().hasOnly(['id', 'status', 'updatedAt', 'situation', 'user_status', 'sub_status', 'line'])
+        && isSituationKey(data.situation)
+        && data.user_status is string && data.user_status.size() >= 1 && data.user_status.size() <= 80
+        && (!('sub_status' in data) || (data.sub_status is string && data.sub_status.size() <= 80))
+        && data.line is string && data.line.size() >= 1 && data.line.size() <= 360;
+    }
+
+    function isWaTrigger(v) {
+      return v in [
+        'plan_released', 'call_scheduled', 'call_reminder',
+        'next_step_saved', 'checkin_day_7', 'checkin_day_30'
+      ];
+    }
+
+    function isValidWaTemplateDoc(data, docId) {
+      return isValidBaseContent(data, docId)
+        && data.keys().hasAll(['id', 'status', 'trigger', 'label', 'body'])
+        && data.keys().hasOnly(['id', 'status', 'updatedAt', 'trigger', 'label', 'body'])
+        && isWaTrigger(data.trigger)
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 80
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 600;
+    }
+
+    function isIsoOrTimestamp(v) {
+      return v is timestamp || (v is string && v.size() >= 10 && v.size() <= 40);
+    }
+
+    function isValidFcmToken(data, uid, tokenId) {
+      return data.keys().hasAll(['id', 'uid', 'token', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'uid', 'token', 'userAgent', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == tokenId
+        && data.uid is string && data.uid == uid
+        && data.token is string && data.token.size() >= 20 && data.token.size() <= 512
+        && (!('userAgent' in data) || (data.userAgent is string && data.userAgent.size() <= 180))
+        && isIsoOrTimestamp(data.createdAt)
+        && isIsoOrTimestamp(data.updatedAt);
+    }
+
+    function isCallLanguage(v) {
+      return v in ['English', 'Hindi', 'Hinglish', 'Kannada'];
+    }
+
+    function isCallStatus(v) {
+      return v in ['requested', 'confirming', 'scheduled', 'completed', 'cancelled'];
+    }
+
+    function isAllowedCallStatusTransition(from, to) {
+      return (from == 'requested' && to in ['confirming', 'scheduled', 'cancelled'])
+        || (from == 'confirming' && to in ['scheduled', 'cancelled'])
+        || (from == 'scheduled' && to in ['completed', 'cancelled'])
+        || (from == to);
+    }
+
+    function isValidCallRequestCreate(data, requestId) {
+      return data.keys().hasAll([
+          'id', 'uid', 'windows', 'language', 'question', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'uid', 'packId', 'userName', 'userPhone', 'windows', 'language', 'question',
+          'status', 'scheduledAt', 'meetLink', 'guideName', 'nextStep', 'cancelReason',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == requestId
+        && data.uid is string && isValidId(data.uid)
+        && (!('packId' in data) || data.packId == null || (data.packId is string && data.packId.size() <= 128))
+        && (!('userName' in data) || (data.userName is string && data.userName.size() <= 80))
+        && (!('userPhone' in data) || (data.userPhone is string && data.userPhone.size() <= 24))
+        && data.windows is list && data.windows.size() >= 2 && data.windows.size() <= 3
+        && isCallLanguage(data.language)
+        && data.question is string && data.question.size() >= 3 && data.question.size() <= 300
+        && data.status == 'requested'
+        && (!('scheduledAt' in data) || data.scheduledAt == null)
+        && (!('meetLink' in data) || data.meetLink == null)
+        && (!('guideName' in data) || data.guideName == null)
+        && (!('nextStep' in data) || data.nextStep == null)
+        && (!('cancelReason' in data) || data.cancelReason == null)
+        && isIsoOrTimestamp(data.createdAt)
+        && isIsoOrTimestamp(data.updatedAt);
+    }
+
+    function isValidCallRequestUpdate(inc, ex) {
+      return isCallStatus(inc.status)
+        && isAllowedCallStatusTransition(ex.status, inc.status)
+        && inc.diff(ex).affectedKeys().hasOnly([
+          'status', 'scheduledAt', 'meetLink', 'guideName', 'nextStep', 'cancelReason', 'updatedAt'
+        ])
+        && (!('scheduledAt' in inc) || inc.scheduledAt == null || isIsoOrTimestamp(inc.scheduledAt))
+        && (!('meetLink' in inc) || inc.meetLink == null || (inc.meetLink is string && inc.meetLink.size() <= 300 && inc.meetLink.matches('^https://.+')) )
+        && (!('guideName' in inc) || inc.guideName == null || (inc.guideName is string && inc.guideName.size() >= 1 && inc.guideName.size() <= 80))
+        && (!('nextStep' in inc) || inc.nextStep == null || (inc.nextStep is string && inc.nextStep.size() >= 1 && inc.nextStep.size() <= 500))
+        && (!('cancelReason' in inc) || inc.cancelReason == null || (inc.cancelReason is string && inc.cancelReason.size() <= 200))
+        && (inc.status != 'scheduled' || (inc.scheduledAt != null && inc.meetLink != null && inc.guideName != null))
+        && (inc.status != 'completed' || (inc.nextStep != null && inc.nextStep is string && inc.nextStep.size() >= 3))
+        && isIsoOrTimestamp(inc.updatedAt);
+    }
+
+    function isValidWaQueueItem(data, queueId) {
+      return data.keys().hasAll([
+          'id', 'dedupeKey', 'trigger', 'uid', 'refId', 'messageText', 'waMeUrl', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'dedupeKey', 'trigger', 'uid', 'refId', 'recipientName', 'recipientPhone',
+          'normalizedPhone', 'messageText', 'waMeUrl', 'status',
+          'sentAt', 'sentBy', 'skippedAt', 'skippedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == queueId
+        && data.dedupeKey is string && data.dedupeKey.size() >= 1 && data.dedupeKey.size() <= 160
+        && isWaTrigger(data.trigger)
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.refId is string && data.refId.size() >= 1 && data.refId.size() <= 128
+        && (!('recipientName' in data) || (data.recipientName is string && data.recipientName.size() <= 80))
+        && (!('recipientPhone' in data) || (data.recipientPhone is string && data.recipientPhone.size() <= 24))
+        && (!('normalizedPhone' in data) || (data.normalizedPhone is string && data.normalizedPhone.size() <= 20))
+        && data.messageText is string && data.messageText.size() >= 1 && data.messageText.size() <= 800
+        && data.waMeUrl is string && data.waMeUrl.size() >= 1 && data.waMeUrl.size() <= 1200
+        && data.status in ['pending', 'sent', 'skipped']
+        && (!('sentAt' in data) || data.sentAt == null || isIsoOrTimestamp(data.sentAt))
+        && (!('sentBy' in data) || data.sentBy == null || (data.sentBy is string && data.sentBy.size() <= 128))
+        && (!('skippedAt' in data) || data.skippedAt == null || isIsoOrTimestamp(data.skippedAt))
+        && (!('skippedBy' in data) || data.skippedBy == null || (data.skippedBy is string && data.skippedBy.size() <= 128))
+        && isIsoOrTimestamp(data.createdAt)
+        && isIsoOrTimestamp(data.updatedAt);
+    }
+
+    function isValidGuideNote(data, uid) {
+      return data.keys().hasAll(['uid', 'note', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'note', 'updatedBy', 'updatedAt'])
+        && data.uid is string && data.uid == uid
+        && data.note is string && data.note.size() <= 2000
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 120
+        && isIsoOrTimestamp(data.updatedAt);
+    }
+
+    function isValidRefundRequest(data, requestId) {
+      return data.keys().hasAll(['id', 'uid', 'reason', 'status', 'recordedBy', 'createdAt'])
+        && data.keys().hasOnly(['id', 'uid', 'orderId', 'reason', 'status', 'recordedBy', 'createdAt'])
+        && data.id is string && data.id == requestId
+        && data.uid is string && isValidId(data.uid)
+        && (!('orderId' in data) || data.orderId == null || (data.orderId is string && data.orderId.size() <= 120))
+        && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 400
+        && data.status == 'requested'
+        && data.recordedBy is string && data.recordedBy.size() >= 1 && data.recordedBy.size() <= 120
+        && isIsoOrTimestamp(data.createdAt);
     }
 
     // ---- /users/{uid} ----
@@ -165,23 +486,28 @@ service cloud.firestore {
       allow get: if isValidId(uid) && (isOwner(uid) || isGuide() || isAdmin());
       allow list: if isGuide() || isAdmin();
 
-      allow create: if isValidId(uid)
+      allow create: if isSignedIn()
+        && isValidId(uid)
         && isOwner(uid)
         && isValidUser(incoming(), uid)
-        && (request.auth.token.phone_number == null || incoming().phone == request.auth.token.phone_number)
+        && (
+          !('phone_number' in request.auth.token)
+          || request.auth.token.phone_number == null
+          || incoming().phone == request.auth.token.phone_number
+        )
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && incoming().consent.acceptedAt == request.time;
 
-      allow update: if isValidId(uid)
+      allow update: if isSignedIn()
+        && isValidId(uid)
         && isValidUser(incoming(), uid)
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
-        && incoming().consent == existing().consent
+        && isUnchangedConsent(incoming().consent, existing().consent)
         && incoming().updatedAt == request.time
         && (
-          isAdmin()
-          || (
+          (
             isOwner(uid)
             && incoming().phone == existing().phone
             && incoming().diff(existing()).affectedKeys().hasOnly([
@@ -190,6 +516,7 @@ service cloud.firestore {
               'onboardingCompleted', 'updatedAt'
             ])
           )
+          || isAdmin()
         );
 
       allow delete: if isValidId(uid) && (isOwner(uid) || isAdmin());
@@ -259,18 +586,256 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isValidId(uid) && isValidId(askId) && (isOwner(uid) || isAdmin());
       }
+
+      // Owner-only FCM push registration tokens
+      match /fcmTokens/{tokenId} {
+        allow get: if isValidId(uid) && isValidId(tokenId) && isOwner(uid);
+        allow list: if isValidId(uid) && isOwner(uid) && resource.data.uid == uid;
+        allow create: if isValidId(uid)
+          && isValidId(tokenId)
+          && isOwner(uid)
+          && isValidFcmToken(incoming(), uid, tokenId);
+        allow update: if isValidId(uid)
+          && isValidId(tokenId)
+          && isOwner(uid)
+          && isValidFcmToken(incoming(), uid, tokenId)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt;
+        allow delete: if isValidId(uid) && isValidId(tokenId) && (isOwner(uid) || isAdmin());
+      }
     }
 
     // ---- /cities/{cityId} ----
     match /cities/{cityId} {
       allow get: if isValidId(cityId) && isSignedIn();
-      allow list: if isSignedIn() && request.query.limit <= 20;
+      allow list: if isSignedIn() && request.query.limit is int && request.query.limit <= 20;
       allow create: if isValidId(cityId) && isAdmin() && isValidCity(incoming());
       allow update: if isValidId(cityId)
         && isValidCity(incoming())
         && isAdmin()
         && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'searchName', 'state', 'country', 'lat', 'lng']);
       allow delete: if isValidId(cityId) && isAdmin();
+    }
+
+    // ---- /charts/{uid} (Owner read only; server writes via Admin SDK) ----
+    match /charts/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isGuide() || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    // ---- /summaries/{uid} (Owner read only; server writes via Admin SDK) ----
+    match /summaries/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isGuide() || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    // ---- /feedback/{feedbackId} ("Does this fit your life?" responses) ----
+    match /feedback/{feedbackId} {
+      allow get: if isValidId(feedbackId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if isGuide() || isAdmin();
+      allow create: if isValidId(feedbackId)
+        && isOwner(incoming().uid)
+        && isValidFeedback(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(feedbackId) && (isOwner(existing().uid) || isAdmin());
+    }
+
+    // ---- Content Store Collections (Public read for signed-in users; writes admin only) ----
+    match /situations/{docId} {
+      allow get: if isValidId(docId) && isSignedIn();
+      allow list: if isSignedIn() && request.query.limit is int && request.query.limit <= 100;
+      allow create, update: if isValidId(docId) && isAdmin() && isValidSituationDoc(incoming(), docId);
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /context_questions/{docId} {
+      allow get: if isValidId(docId) && isSignedIn();
+      allow list: if isSignedIn() && request.query.limit is int && request.query.limit <= 100;
+      allow create, update: if isValidId(docId) && isAdmin() && isValidContextQuestionDoc(incoming(), docId);
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /playbooks/{docId} {
+      allow get: if isValidId(docId) && isSignedIn();
+      allow list: if isSignedIn() && request.query.limit is int && request.query.limit <= 100;
+      allow create, update: if isValidId(docId) && isAdmin() && isValidPlaybookDoc(incoming(), docId);
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /daily_notes/{docId} {
+      allow get: if isValidId(docId) && isSignedIn();
+      allow list: if isSignedIn() && request.query.limit is int && request.query.limit <= 100;
+      allow create, update: if isValidId(docId) && isAdmin() && isValidDailyNoteDoc(incoming(), docId);
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /ratings_rules/{docId} {
+      allow get: if isValidId(docId) && isSignedIn();
+      allow list: if isSignedIn() && request.query.limit is int && request.query.limit <= 100;
+      allow create, update: if isValidId(docId) && isAdmin() && isValidRatingsRuleDoc(incoming(), docId);
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /tarot/{docId} {
+      allow get: if isValidId(docId) && isSignedIn();
+      allow list: if isSignedIn() && request.query.limit is int && request.query.limit <= 100;
+      allow create, update: if isValidId(docId) && isAdmin() && isValidTarotDoc(incoming(), docId);
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /ask_chips/{docId} {
+      allow get: if isValidId(docId) && isSignedIn();
+      allow list: if isSignedIn() && request.query.limit is int && request.query.limit <= 100;
+      allow create, update: if isValidId(docId) && isAdmin() && isValidAskChipDoc(incoming(), docId);
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /fit_lines/{docId} {
+      allow get: if isValidId(docId) && isSignedIn();
+      allow list: if isSignedIn() && request.query.limit is int && request.query.limit <= 100;
+      allow create, update: if isValidId(docId) && isAdmin() && isValidFitLineDoc(incoming(), docId);
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    // ---- /orders/{orderId} (Owner/guide/admin read; server writes via Admin SDK) ----
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.uid == request.auth.uid && request.query.limit is int && request.query.limit <= 50)
+        || isGuide()
+        || isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // ---- /entitlements/{uid} (Owner/guide/admin read; server writes via Admin SDK) ----
+    match /entitlements/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isGuide() || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    // ---- /packs/{packId} (Owner reads own & ticks steps on released pack; guide/server writes status) ----
+    match /packs/{packId} {
+      allow get: if isValidId(packId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.uid == request.auth.uid && request.query.limit is int && request.query.limit <= 20)
+        || isGuide()
+        || isAdmin();
+      allow create, delete: if false;
+
+      allow update: if isValidId(packId)
+        && incoming().uid == existing().uid
+        && incoming().orderId == existing().orderId
+        && incoming().createdAt == existing().createdAt
+        && (
+          (
+            isOwner(existing().uid)
+            && existing().status == 'released'
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly(['stepCompletions', 'updatedAt'])
+            && isValidStepCompletions(incoming().stepCompletions)
+            && incoming().updatedAt == request.time
+          )
+          || (
+            (isGuide() || isAdmin())
+            && isPackStatus(incoming().status)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'plan', 'status', 'guideNotes', 'reviewFeedback',
+              'safetyFlags', 'releasedBy', 'releasedAt', 'checkInDate', 'updatedAt'
+            ])
+            && incoming().plan is map
+            && (!('guideNotes' in incoming()) || (incoming().guideNotes is string && incoming().guideNotes.size() <= 600))
+            && (!('reviewFeedback' in incoming()) || incoming().reviewFeedback == null || (incoming().reviewFeedback is string && incoming().reviewFeedback.size() <= 400))
+            && (!('releasedBy' in incoming()) || incoming().releasedBy == null || (incoming().releasedBy is string && incoming().releasedBy.size() <= 128))
+            && (!('releasedAt' in incoming()) || incoming().releasedAt == null || (incoming().releasedAt is string && incoming().releasedAt.size() <= 40) || incoming().releasedAt is timestamp)
+            && (!('checkInDate' in incoming()) || incoming().checkInDate == null || (incoming().checkInDate is string && incoming().checkInDate.size() == 10))
+            && (incoming().status != 'released' || (incoming().releasedBy != null && incoming().releasedAt != null && incoming().checkInDate != null))
+            && (incoming().updatedAt == request.time || (incoming().updatedAt is string && incoming().updatedAt.size() <= 40))
+          )
+        );
+    }
+
+    // ---- /callRequests/{requestId} (Owner creates/reads own; guide/admin reads all & updates schedule/status) ----
+    match /callRequests/{requestId} {
+      allow get: if isValidId(requestId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.uid == request.auth.uid && request.query.limit is int && request.query.limit <= 20)
+        || isGuide()
+        || isAdmin();
+      allow create: if isValidId(requestId)
+        && isOwner(incoming().uid)
+        && isValidCallRequestCreate(incoming(), requestId);
+      allow update: if isValidId(requestId)
+        && (isGuide() || isAdmin())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && isValidCallRequestUpdate(incoming(), existing());
+      allow delete: if isValidId(requestId) && (isOwner(existing().uid) || isAdmin());
+    }
+
+    // ---- /waQueue/{queueId} (Guide/Admin only manual WhatsApp ops queue) ----
+    match /waQueue/{queueId} {
+      allow get: if isValidId(queueId) && (isGuide() || isAdmin());
+      allow list: if isGuide() || isAdmin();
+      allow create, update: if isValidId(queueId)
+        && (isGuide() || isAdmin())
+        && isValidWaQueueItem(incoming(), queueId);
+      allow delete: if isValidId(queueId) && isAdmin();
+    }
+
+    // ---- /waTemplates/{docId} (Guide/Admin only editable WhatsApp templates) ----
+    match /waTemplates/{docId} {
+      allow get: if isValidId(docId) && (isGuide() || isAdmin());
+      allow list: if isGuide() || isAdmin();
+      allow create, update: if isValidId(docId)
+        && (isGuide() || isAdmin())
+        && isValidWaTemplateDoc(incoming(), docId);
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    // ---- /dailyNotes/{noteId} (Owner/guide/admin read; server writes via Admin SDK) ----
+    match /dailyNotes/{noteId} {
+      allow get: if isValidId(noteId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.uid == request.auth.uid && request.query.limit is int && request.query.limit <= 60)
+        || isGuide()
+        || isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // ---- /moods/{moodId} (Owner/guide/admin read; server writes via Admin SDK) ----
+    match /moods/{moodId} {
+      allow get: if isValidId(moodId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.uid == request.auth.uid && request.query.limit is int && request.query.limit <= 60)
+        || isGuide()
+        || isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // ---- /asks/{askId} (Owner/guide/admin read; server writes via Admin SDK) ----
+    match /asks/{askId} {
+      allow get: if isValidId(askId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.uid == request.auth.uid && request.query.limit is int && request.query.limit <= 50)
+        || isGuide()
+        || isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // ---- /guideNotes/{uid} (Private guide/admin notes per client; end-users cannot access) ----
+    match /guideNotes/{uid} {
+      allow get: if isValidId(uid) && (isGuide() || isAdmin());
+      allow list: if isGuide() || isAdmin();
+      allow create, update: if isValidId(uid)
+        && (isGuide() || isAdmin())
+        && isValidGuideNote(incoming(), uid);
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // ---- /refundRequests/{requestId} (Guide/admin-only placeholder refund markers) ----
+    match /refundRequests/{requestId} {
+      allow get: if isValidId(requestId) && (isGuide() || isAdmin());
+      allow list: if isGuide() || isAdmin();
+      allow create: if isValidId(requestId)
+        && (isGuide() || isAdmin())
+        && isValidRefundRequest(incoming(), requestId);
+      allow update: if false;
+      allow delete: if isValidId(requestId) && isAdmin();
     }
 
     // ---- Role Registry Fallbacks (Server/Console managed) ----

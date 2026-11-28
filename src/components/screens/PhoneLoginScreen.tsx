@@ -10,29 +10,79 @@ import {normalizePhoneNumber} from '../../lib/validation';
 import {useAppStore} from '../../store/useAppStore';
 import {Icon} from '../SvgSprites';
 
-function mapAuthError(error: unknown): string {
+declare global {
+  interface Window {
+    grecaptcha?: {
+      reset: (widgetId?: number) => void;
+    };
+  }
+}
+
+export interface AuthErrorInfo {
+  code: string | null;
+  message: string;
+  friendly: string;
+}
+
+export function extractAuthErrorInfo(error: unknown): AuthErrorInfo {
   const code =
     typeof error === 'object' && error !== null && 'code' in error
-      ? String((error as {code?: unknown}).code)
-      : '';
+      ? String((error as {code?: unknown}).code || '') || null
+      : null;
+  const message =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'object' && error !== null && 'message' in error
+        ? String((error as {message?: unknown}).message || '')
+        : String(error ?? '');
+
+  let friendly: string;
   switch (code) {
     case 'auth/invalid-phone-number':
-      return 'Please enter a valid mobile number (e.g. 9876543210 or +919876543210).';
+    case 'auth/missing-phone-number':
+      friendly = 'Please enter a valid mobile number (e.g. 9876543210 or +919876543210).';
+      break;
     case 'auth/too-many-requests':
-      return 'Too many attempts right now. Please wait a few minutes and try again.';
+      friendly = 'Too many attempts right now. Please wait a few minutes and try again.';
+      break;
+    case 'auth/quota-exceeded':
+      friendly = 'SMS quota for this project has been reached. Please try again later.';
+      break;
     case 'auth/invalid-verification-code':
-      return 'That 6-digit code did not match. Please check the SMS and try again.';
+      friendly = 'That 6-digit code did not match. Please check the SMS and try again.';
+      break;
     case 'auth/code-expired':
-      return 'That code has expired. Tap resend to get a fresh one.';
+      friendly = 'That code has expired. Tap resend to get a fresh one.';
+      break;
     case 'auth/operation-not-allowed':
-      return 'Phone sign-in is not enabled yet in Firebase Authentication for this project.';
+      if (/region/i.test(message)) {
+        friendly =
+          'SMS for this region is not enabled yet in Firebase Authentication (Settings → SMS region policy).';
+      } else {
+        friendly =
+          'Phone sign-in is not enabled yet in Firebase Authentication for this project.';
+      }
+      break;
+    case 'auth/billing-not-enabled':
+      friendly =
+        'SMS delivery requires billing to be enabled on the Firebase project (or use a configured test phone number).';
+      break;
     case 'auth/unauthorized-domain':
-      return 'This preview domain is not yet listed under Firebase Authorized Domains.';
+      friendly = 'This preview domain is not yet listed under Firebase Authorized Domains.';
+      break;
     case 'auth/captcha-check-failed':
-      return 'Security check could not complete. Please refresh and try again.';
+    case 'auth/invalid-app-credential':
+      friendly = 'Security check could not complete. Please try again.';
+      break;
+    case 'auth/network-request-failed':
+      friendly = 'Network error while reaching Firebase. Check your connection and try again.';
+      break;
     default:
-      return 'Could not complete verification right now. Please try again.';
+      friendly = 'Could not complete verification right now. Please try again.';
+      break;
   }
+
+  return {code, message, friendly};
 }
 
 export const PhoneLoginScreen: React.FC = () => {
@@ -42,10 +92,11 @@ export const PhoneLoginScreen: React.FC = () => {
   const [otpInput, setOtpInput] = useState('');
   const [stage, setStage] = useState<'phone' | 'otp'>('phone');
   const [busy, setBusy] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorInfo, setErrorInfo] = useState<AuthErrorInfo | null>(null);
 
   const confirmationRef = useRef<ConfirmationResult | null>(null);
   const recaptchaRef = useRef<RecaptchaVerifier | null>(null);
+  const recaptchaWidgetIdRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
@@ -56,11 +107,37 @@ export const PhoneLoginScreen: React.FC = () => {
           // ignore cleanup errors
         }
         recaptchaRef.current = null;
+        recaptchaWidgetIdRef.current = null;
       }
     };
   }, []);
 
-  const ensureRecaptcha = (): RecaptchaVerifier => {
+  const getOrCreateRecaptcha = async (): Promise<RecaptchaVerifier> => {
+    if (recaptchaRef.current) {
+      return recaptchaRef.current;
+    }
+    const verifier = new RecaptchaVerifier(auth, 'recaptcha-container', {
+      size: 'invisible',
+    });
+    recaptchaRef.current = verifier;
+    try {
+      recaptchaWidgetIdRef.current = await verifier.render();
+    } catch {
+      recaptchaWidgetIdRef.current = null;
+    }
+    return verifier;
+  };
+
+  const resetRecaptchaAfterFailure = () => {
+    const widgetId = recaptchaWidgetIdRef.current;
+    if (widgetId !== null && typeof window !== 'undefined' && window.grecaptcha?.reset) {
+      try {
+        window.grecaptcha.reset(widgetId);
+        return;
+      } catch {
+        // Fall through to full clear if widget reset fails
+      }
+    }
     if (recaptchaRef.current) {
       try {
         recaptchaRef.current.clear();
@@ -68,27 +145,37 @@ export const PhoneLoginScreen: React.FC = () => {
         // ignore
       }
       recaptchaRef.current = null;
+      recaptchaWidgetIdRef.current = null;
     }
-    const verifier = new RecaptchaVerifier(auth, 'recaptcha-container', {
-      size: 'invisible',
+  };
+
+  const handleAuthFailure = (error: unknown) => {
+    const info = extractAuthErrorInfo(error);
+    console.error('[Firebase Phone Auth]', {
+      code: info.code,
+      message: info.message,
     });
-    recaptchaRef.current = verifier;
-    return verifier;
+    setErrorInfo(info);
   };
 
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMsg(null);
+    setErrorInfo(null);
 
     const e164 = normalizePhoneNumber(phoneInput);
     if (!e164) {
-      setErrorMsg('Enter a valid 10-digit Indian mobile number, or include your country code.');
+      setErrorInfo({
+        code: null,
+        message: 'Invalid phone input format',
+        friendly:
+          'Enter a valid 10-digit Indian mobile number, or include your country code.',
+      });
       return;
     }
 
     setBusy(true);
     try {
-      const verifier = ensureRecaptcha();
+      const verifier = await getOrCreateRecaptcha();
       const confirmation = await signInWithPhoneNumber(auth, e164, verifier);
       confirmationRef.current = confirmation;
       setNormalizedPhone(e164);
@@ -96,7 +183,8 @@ export const PhoneLoginScreen: React.FC = () => {
       setStage('otp');
       showToast('Verification code sent via SMS.');
     } catch (error) {
-      setErrorMsg(mapAuthError(error));
+      resetRecaptchaAfterFailure();
+      handleAuthFailure(error);
     } finally {
       setBusy(false);
     }
@@ -104,16 +192,24 @@ export const PhoneLoginScreen: React.FC = () => {
 
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMsg(null);
+    setErrorInfo(null);
 
     const code = otpInput.trim().replace(/\D/g, '');
     if (code.length !== 6) {
-      setErrorMsg('Please enter the 6-digit code sent to your phone.');
+      setErrorInfo({
+        code: null,
+        message: 'OTP must be 6 digits',
+        friendly: 'Please enter the 6-digit code sent to your phone.',
+      });
       return;
     }
     if (!confirmationRef.current) {
       setStage('phone');
-      setErrorMsg('Please request a new verification code.');
+      setErrorInfo({
+        code: null,
+        message: 'Missing confirmationResult',
+        friendly: 'Please request a new verification code.',
+      });
       return;
     }
 
@@ -122,23 +218,24 @@ export const PhoneLoginScreen: React.FC = () => {
       await confirmationRef.current.confirm(code);
       // Auth state listener in AppStore automatically routes to Consent, About, or Home
     } catch (error) {
-      setErrorMsg(mapAuthError(error));
+      handleAuthFailure(error);
       setBusy(false);
     }
   };
 
   const handleResend = async () => {
     if (!normalizedPhone || busy) return;
-    setErrorMsg(null);
+    setErrorInfo(null);
     setBusy(true);
     try {
-      const verifier = ensureRecaptcha();
+      const verifier = await getOrCreateRecaptcha();
       const confirmation = await signInWithPhoneNumber(auth, normalizedPhone, verifier);
       confirmationRef.current = confirmation;
       setOtpInput('');
       showToast('A fresh verification code has been sent.');
     } catch (error) {
-      setErrorMsg(mapAuthError(error));
+      resetRecaptchaAfterFailure();
+      handleAuthFailure(error);
     } finally {
       setBusy(false);
     }
@@ -154,7 +251,7 @@ export const PhoneLoginScreen: React.FC = () => {
             onClick={() => {
               if (stage === 'otp') {
                 setStage('phone');
-                setErrorMsg(null);
+                setErrorInfo(null);
               } else {
                 goScreen('welcome');
               }
@@ -232,7 +329,7 @@ export const PhoneLoginScreen: React.FC = () => {
                   disabled={busy}
                   onClick={() => {
                     setStage('phone');
-                    setErrorMsg(null);
+                    setErrorInfo(null);
                   }}
                 >
                   Change number
@@ -241,9 +338,12 @@ export const PhoneLoginScreen: React.FC = () => {
             </form>
           )}
 
-          {errorMsg && (
+          {errorInfo && (
             <div className="errbox" role="alert">
-              {errorMsg}
+              <div>{errorInfo.friendly}</div>
+              {import.meta.env.DEV && errorInfo.code && (
+                <div className="errcode">{errorInfo.code}</div>
+              )}
             </div>
           )}
 

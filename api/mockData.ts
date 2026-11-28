@@ -31,7 +31,7 @@ export const SAMPLE_PROFILE: UserProfileData = {
   tobDisplay: '6:20 AM',
   pob: 'Bengaluru, Karnataka',
   pobCity: 'Bengaluru',
-  chartSummary: 'Calculated for 14 Mar 1994, 6:20 AM, Bengaluru (Lahiri, whole sign).',
+  chartSummary: 'Calculated for 14 Mar 1994, 6:20 AM, Bengaluru.',
 };
 
 interface SituationConfig {
@@ -245,7 +245,7 @@ export const DEFAULT_CONTEXT: Record<SituationKey, number[]> = {
 };
 
 export const PAYMENT_ITEMS: Record<PayItemKey, {label: string; amount: number}> = {
-  plan: {label: 'Clarity Pack', amount: 199},
+  plan: {label: 'Clarity Pack', amount: 499},
   guide: {label: 'Call with Tvisha', amount: 499},
   year: {label: 'Year Map', amount: 999},
   match: {label: 'Two-chart Match', amount: 599},
@@ -755,7 +755,7 @@ export function buildGuideResponse(sit: SituationKey, userName?: string): GuideA
     guide: {
       initials: 'TR',
       name: 'Tvisha R.',
-      role: 'Vedic astrologer · 12 years',
+      role: 'Divtara guide · 12 years',
       languages: ['Hindi', 'English', 'Marathi'],
     },
     benefits: [

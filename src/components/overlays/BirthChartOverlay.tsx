@@ -1,5 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {api} from '../../lib/api';
+import {useAppStore} from '../../store/useAppStore';
 import type {BirthChartApiResponse} from '../../types/divtara';
 import {OverlayTopBar} from './OverlayTopBar';
 
@@ -13,20 +14,25 @@ function polarPoint(angleDeg: number, radius: number, cx = 170, cy = 170): [numb
 }
 
 export const BirthChartOverlay: React.FC = () => {
-  const [data, setData] = useState<BirthChartApiResponse | null>(null);
+  const {state} = useAppStore();
+  const [fallbackData, setFallbackData] = useState<BirthChartApiResponse | null>(null);
 
   useEffect(() => {
+    if (state.chart?.wheel) return;
     let active = true;
     api
       .getChart()
       .then((res) => {
-        if (active) setData(res);
+        if (active) setFallbackData(res);
       })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, []);
+  }, [state.chart?.wheel]);
+
+  const data = state.chart?.wheel ?? fallbackData;
+  const isTimeExact = state.chart ? state.chart.input.timeConfidence === 'exact' : true;
 
   return (
     <>
@@ -49,7 +55,7 @@ export const BirthChartOverlay: React.FC = () => {
                 const [x0, y0] = polarPoint(a0, 124);
                 const [x1, y1] = polarPoint(a0, 160);
                 const [xm, ym] = polarPoint(a0 + 15, 142);
-                const isRising = i === data.risingIndex;
+                const isRising = i === data.risingIndex && isTimeExact;
                 return (
                   <g key={sign}>
                     <line
@@ -81,6 +87,7 @@ export const BirthChartOverlay: React.FC = () => {
                 y2="170"
                 stroke="#F2A93B"
                 strokeDasharray="3 3"
+                opacity={isTimeExact ? 1 : 0.45}
               />
               <text
                 x="14"
@@ -89,8 +96,9 @@ export const BirthChartOverlay: React.FC = () => {
                 fill="#F2A93B"
                 fontFamily="Inter"
                 fontWeight="700"
+                opacity={isTimeExact ? 1 : 0.7}
               >
-                Rising
+                {isTimeExact ? 'Rising' : 'Rising (est.)'}
               </text>
 
               {data.planets.map((planet) => {

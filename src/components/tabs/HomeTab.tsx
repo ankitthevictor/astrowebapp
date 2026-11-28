@@ -35,6 +35,16 @@ export const HomeTab: React.FC = () => {
   const sitCtx = state.ctx[state.sit];
   const ctxKey = sitCtx.join(',');
 
+  const rawTaraQuality = state.chart?.daily?.taraBala?.quality;
+  const taraQuality: 'supportive' | 'cautious' | undefined =
+    rawTaraQuality === 'supportive'
+      ? 'supportive'
+      : rawTaraQuality === 'needs care'
+        ? 'cautious'
+        : undefined;
+  const chandrashtama = state.chart?.daily?.chandrashtama;
+  const sadeSati = state.chart?.transits?.sadeSati?.active;
+
   useEffect(() => {
     let active = true;
     api
@@ -44,6 +54,9 @@ export const HomeTab: React.FC = () => {
         range: state.range,
         mood: state.today.mood,
         name: state.name,
+        taraQuality,
+        chandrashtama,
+        sadeSati,
       })
       .then((res) => {
         if (active) setData(res);
@@ -52,9 +65,21 @@ export const HomeTab: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [state.sit, ctxKey, state.range, state.today.mood, state.name]);
+  }, [
+    state.sit,
+    ctxKey,
+    state.range,
+    state.today.mood,
+    state.name,
+    taraQuality,
+    chandrashtama,
+    sadeSati,
+  ]);
 
-  const doneCount = state.steps.filter(Boolean).length;
+  const packDoneCount = state.pack?.stepCompletions
+    ? state.pack.stepCompletions.filter(Boolean).length
+    : state.steps.filter(Boolean).length;
+  const totalSteps = state.pack ? 5 : 3;
   const displayName = state.name.trim() || 'Friend';
 
   return (
@@ -87,7 +112,13 @@ export const HomeTab: React.FC = () => {
           </div>
         ) : state.paid ? (
           <div style={{marginTop: '16px'}}>
-            <span className="chip g">Clarity Pack unlocked</span>
+            <span className="chip g">
+              {state.pack?.status === 'released'
+                ? 'Clarity Pack ready'
+                : state.pack || state.packGenerating
+                  ? 'Clarity Pack · in review'
+                  : 'Clarity Pack unlocked'}
+            </span>
           </div>
         ) : (
           <div style={{marginTop: '16px'}}>
@@ -179,10 +210,39 @@ export const HomeTab: React.FC = () => {
               <div className="card">
                 <div className="lbl2">Your pattern</div>
                 <div className="big" style={{marginTop: '6px'}}>
-                  {data.headline}
+                  {state.summary?.headline ?? data.headline}
                 </div>
+                {state.summary && state.summary.whyFacts.length > 0 && (
+                  <ul
+                    style={{
+                      margin: '10px 0 0 18px',
+                      fontSize: '13.5px',
+                      color: 'var(--mut)',
+                      lineHeight: 1.55,
+                    }}
+                  >
+                    {state.summary.whyFacts.map((item) => (
+                      <li key={item.text} style={{marginTop: '4px'}}>
+                        {item.text}
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 <div className="chips" style={{marginTop: '12px'}}>
-                  {data.badges.map((badge) => (
+                  {(state.summary?.chips
+                    ? state.summary.chips
+                    : state.chart
+                      ? [
+                          state.chart.input.timeConfidence === 'unknown'
+                            ? 'Rising · time needed'
+                            : state.chart.input.timeConfidence === 'approximate'
+                              ? `${state.chart.ascendant.sign} rising (approx.)`
+                              : `${state.chart.ascendant.sign} rising`,
+                          `${state.chart.planets.Moon.sign} Moon`,
+                          `Life number ${state.chart.lifePath.number}`,
+                        ]
+                      : data.badges
+                  ).map((badge) => (
                     <span className="chip" key={badge}>
                       {badge}
                     </span>
@@ -197,7 +257,7 @@ export const HomeTab: React.FC = () => {
                 </button>
               </div>
 
-              <FitCard checkLine={data.checkLine} />
+              <FitCard checkLine={state.summary?.fitLine ?? data.checkLine} />
 
               <div className="card">
                 <div className="ct">Your plan is ready</div>
@@ -209,7 +269,7 @@ export const HomeTab: React.FC = () => {
                   </div>
                   <div className="vl">
                     <span>
-                      <Icon name="lock" />3 steps · best window · check-in
+                      <Icon name="lock" />3 options · 7-day plan · guide review
                     </span>
                   </div>
                 </div>
@@ -219,7 +279,7 @@ export const HomeTab: React.FC = () => {
                   style={{marginTop: '12px'}}
                   onClick={() => openPay('plan')}
                 >
-                  Unlock my plan · ₹199
+                  Unlock my plan · ₹499
                   <small>Reviewed by a human guide</small>
                 </button>
               </div>
@@ -227,13 +287,34 @@ export const HomeTab: React.FC = () => {
           ) : !state.member ? (
             <>
               <div className="card">
-                <div className="ct">Your plan</div>
-                <div className="cs">{doneCount} of 3 steps done</div>
-                <div className="prog" style={{margin: '10px 0 12px'}}>
-                  <i style={{width: `${(doneCount / 3) * 100}%`}} />
+                <div className="ct">
+                  {state.packGenerating
+                    ? 'Preparing your Clarity Pack'
+                    : state.pack && state.pack.status !== 'released'
+                      ? 'Your guide is reviewing your plan'
+                      : 'Your Clarity Pack'}
                 </div>
-                <button type="button" className="btn" onClick={() => setTab('plan')}>
-                  Continue my plan
+                <div className="cs">
+                  {state.packGenerating
+                    ? 'Matching your birth details, real-life context, and 7-day steps.'
+                    : state.pack && state.pack.status !== 'released'
+                      ? 'A real guide checks every plan before it reaches you.'
+                      : `${packDoneCount} of ${totalSteps} steps done`}
+                </div>
+                {(!state.pack || state.pack.status === 'released') && !state.packGenerating && (
+                  <div className="prog" style={{margin: '10px 0 12px'}}>
+                    <i style={{width: `${(packDoneCount / totalSteps) * 100}%`}} />
+                  </div>
+                )}
+                <button
+                  type="button"
+                  className="btn"
+                  style={{marginTop: state.pack && state.pack.status !== 'released' ? '12px' : 0}}
+                  onClick={() => setTab('plan')}
+                >
+                  {state.pack && state.pack.status !== 'released'
+                    ? 'View review status'
+                    : 'Continue my plan'}
                 </button>
               </div>
 
@@ -277,10 +358,12 @@ export const HomeTab: React.FC = () => {
                   </div>
                   <div>
                     <div className="ct" style={{fontSize: '14.5px'}}>
-                      {data.checkInDate}
+                      {state.pack?.checkInDate
+                        ? `Check-in on ${state.pack.checkInDate}`
+                        : data.checkInDate}
                     </div>
                     <div className="cs" style={{margin: 0}}>
-                      {data.checkInText}
+                      {state.pack?.plan.checkInQuestion ?? data.checkInText}
                     </div>
                   </div>
                 </div>

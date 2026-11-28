@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {useAppStore} from '../../store/useAppStore';
 import {Icon} from '../SvgSprites';
 
@@ -9,25 +9,56 @@ const FALLBACK_STEPS = [
 ];
 
 export const PreparingScreen: React.FC = () => {
-  const {state, goScreen, setTab} = useAppStore();
+  const {state, goScreen, setTab, generateUserSummary} = useAppStore();
   const [completedCount, setCompletedCount] = useState(0);
+  const startedRef = useRef(false);
   const steps = state.onboarding?.preparingSteps ?? FALLBACK_STEPS;
   const displayName = state.name.trim() || 'Friend';
 
   useEffect(() => {
-    const timers = [
-      window.setTimeout(() => setCompletedCount(1), 500),
-      window.setTimeout(() => setCompletedCount(2), 1300),
-      window.setTimeout(() => setCompletedCount(3), 2100),
+    if (startedRef.current) return;
+    startedRef.current = true;
+
+    let active = true;
+    const timers: number[] = [];
+
+    // Step 1 ticks while the server computes chartFacts
+    timers.push(
       window.setTimeout(() => {
-        setTab('home');
-        goScreen('app');
-      }, 3000),
-    ];
+        if (active) setCompletedCount((c) => Math.max(c, 1));
+      }, 450)
+    );
+    // Step 2 ticks while Gemini matches chartFacts to the user's situation and context
+    timers.push(
+      window.setTimeout(() => {
+        if (active) setCompletedCount((c) => Math.max(c, 2));
+      }, 1200)
+    );
+
+    const minDisplayDelay = new Promise((resolve) => {
+      timers.push(window.setTimeout(resolve, 1800));
+    });
+
+    // Run real chart engine -> Gemini pattern call -> validator -> summaries/{uid}
+    Promise.all([generateUserSummary(true), minDisplayDelay])
+      .catch(() => {})
+      .finally(() => {
+        if (!active) return;
+        setCompletedCount(3);
+        timers.push(
+          window.setTimeout(() => {
+            if (!active) return;
+            setTab('home');
+            goScreen('app');
+          }, 550)
+        );
+      });
+
     return () => {
+      active = false;
       timers.forEach((id) => window.clearTimeout(id));
     };
-  }, [goScreen, setTab]);
+  }, [generateUserSummary, goScreen, setTab]);
 
   return (
     <div className="flow flow-step flow-prep">

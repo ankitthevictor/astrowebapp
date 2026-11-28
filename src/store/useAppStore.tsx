@@ -1,7 +1,8 @@
 import React, {createContext, useCallback, useContext, useEffect, useRef, useState} from 'react';
 import {onAuthStateChanged, signOut} from 'firebase/auth';
-import {api} from '../lib/api';
-import {auth} from '../lib/firebase';
+import {doc, serverTimestamp, setDoc, updateDoc} from 'firebase/firestore';
+import {api, type PaymentsConfigResponse} from '../lib/api';
+import {auth, db} from '../lib/firebase';
 import {
   deleteAllUserData,
   fetchUserProfile,
@@ -15,15 +16,36 @@ import {
   validateProfileFields,
   type ProfileValidationInput,
 } from '../lib/validation';
+import {
+  dismissPushPrompt,
+  enableDailyNotePush,
+  getDailyNoteOpenCount,
+  getNotificationPermission,
+  incrementDailyNoteOpenCount,
+  isPushPromptDismissed,
+} from '../lib/pushNotifications';
 import type {
+  AskRecord,
   AskState,
+  AskStateResponse,
   BirthPlace,
+  CallLanguage,
+  CallRequestRecord,
+  CallTimeWindow,
+  ChartResult,
+  ClarityPackRecord,
+  ClarityProductKey,
+  DailyStatusResponse,
+  EntitlementRecord,
   FirestoreUserProfile,
+  FreeSummaryRecord,
+  MoodLabel,
   OnboardingApiResponse,
   OverlayId,
   PayItemKey,
   PaymentCatalogResponse,
   PaymentState,
+  PushConfigResponse,
   RangeKey,
   ReportKey,
   ScreenId,
@@ -99,6 +121,29 @@ export interface AppState {
   toastVisible: boolean;
   onboarding: OnboardingApiResponse | null;
   paymentCatalog: PaymentCatalogResponse['items'] | null;
+  paymentsConfig: PaymentsConfigResponse | null;
+  entitlement: EntitlementRecord | null;
+  pack: ClarityPackRecord | null;
+  packGenerating: boolean;
+  packError: string | null;
+  chart: ChartResult | null;
+  chartLoading: boolean;
+  summary: FreeSummaryRecord | null;
+  summaryLoading: boolean;
+  summaryError: string | null;
+  callRequest: CallRequestRecord | null;
+  pushConfig: PushConfigResponse;
+  dailyNoteOpens: number;
+  pushPromptDismissed: boolean;
+  pushOptedIn: boolean;
+  dailyStatus: DailyStatusResponse | null;
+  dailyNoteLoading: boolean;
+  dailyMoodSaving: boolean;
+  askState: AskStateResponse | null;
+  askCurrentRecord: AskRecord | null;
+  askQuotaExceeded: boolean;
+  askQuotaMessage: string | null;
+  askLastCached: boolean;
 }
 
 interface AppStoreValue {
@@ -106,12 +151,14 @@ interface AppStoreValue {
   initials: string;
   greeting: string;
   currentStreak: number;
+  shouldShowPushOptIn: boolean;
   goScreen: (screen: ScreenId) => void;
   setTab: (tab: TabId) => void;
   openOverlay: (overlay: OverlayId) => void;
   closeOverlay: () => void;
   openTodayNote: () => void;
   selectMood: (mood: number) => void;
+  submitDailyMood: (mood: MoodLabel) => Promise<void>;
   revealTodayCard: () => void;
   completeTodayNote: () => void;
   closeTodayNote: () => void;
@@ -126,6 +173,8 @@ interface AppStoreValue {
   setNote: (note: string) => void;
   setRange: (range: RangeKey) => void;
   setFit: (fit: 'yes' | 'no' | 'sent') => void;
+  submitFitFeedback: (fit: 'yes' | 'no', comment?: string, fitLine?: string) => Promise<void>;
+  generateUserSummary: (forceRegenerate?: boolean) => Promise<FreeSummaryRecord | null>;
   toggleStep: (index: number) => void;
   togglePractice: (index: number) => void;
   setSlot: (slotIndex: number) => void;
@@ -133,10 +182,24 @@ interface AppStoreValue {
   completeCall: () => void;
   openEditContext: () => void;
   askQuestion: (question: string, suggestionIndex: number) => Promise<void>;
+  selectAskHistoryItem: (record: AskRecord) => void;
+  refreshAskState: () => Promise<void>;
   openPay: (item: PayItemKey) => void;
   cancelPay: () => void;
   setPayMethod: (method: number) => void;
   confirmPay: () => void;
+  unlockWithTestMode: (product: ClarityProductKey) => Promise<{ok: true} | {ok: false; error: string}>;
+  generateUserClarityPack: () => Promise<ClarityPackRecord | null>;
+  refreshUserPack: () => Promise<ClarityPackRecord | null>;
+  toggleClarityPackStep: (stepIndex: number) => Promise<void>;
+  submitCallRequest: (payload: {
+    windows: CallTimeWindow[];
+    language: CallLanguage;
+    question: string;
+  }) => Promise<{ok: true; callRequest: CallRequestRecord} | {ok: false; error: string}>;
+  refreshCallRequest: () => Promise<CallRequestRecord | null>;
+  enableDailyPushNotifications: () => Promise<{ok: true} | {ok: false; error: string}>;
+  dismissDailyPushPrompt: () => void;
   showToast: (message: string) => void;
   submitConsent: () => Promise<void>;
   completeOnboarding: () => Promise<{ok: true} | {ok: false; error: string}>;
@@ -221,7 +284,7 @@ export const AppStoreProvider: React.FC<{children: React.ReactNode}> = ({childre
     slot: 0,
     pay: null,
     practice: 2,
-    streak: 4,
+    streak: 0,
     range: 'today',
     ask: {
       cur: null,
@@ -231,7 +294,7 @@ export const AppStoreProvider: React.FC<{children: React.ReactNode}> = ({childre
       hist: [],
     },
     today: {
-      stage: 0,
+      stage: 2,
       mood: null,
       done: false,
     },
@@ -240,6 +303,29 @@ export const AppStoreProvider: React.FC<{children: React.ReactNode}> = ({childre
     toastVisible: false,
     onboarding: null,
     paymentCatalog: null,
+    paymentsConfig: null,
+    entitlement: null,
+    pack: null,
+    packGenerating: false,
+    packError: null,
+    chart: null,
+    chartLoading: false,
+    summary: null,
+    summaryLoading: false,
+    summaryError: null,
+    callRequest: null,
+    pushConfig: {enabled: false, vapidKey: null},
+    dailyNoteOpens: 0,
+    pushPromptDismissed: false,
+    pushOptedIn: false,
+    dailyStatus: null,
+    dailyNoteLoading: false,
+    dailyMoodSaving: false,
+    askState: null,
+    askCurrentRecord: null,
+    askQuotaExceeded: false,
+    askQuotaMessage: null,
+    askLastCached: false,
   });
 
   const toastTimerRef = useRef<number | null>(null);
@@ -248,13 +334,20 @@ export const AppStoreProvider: React.FC<{children: React.ReactNode}> = ({childre
 
   useEffect(() => {
     let active = true;
-    Promise.all([api.getOnboarding(), api.getPaymentItems()])
-      .then(([onboarding, paymentCatalog]) => {
+    Promise.all([
+      api.getOnboarding(),
+      api.getPaymentItems(),
+      api.getPaymentsConfig(),
+      api.getPushConfig().catch(() => ({enabled: false, vapidKey: null})),
+    ])
+      .then(([onboarding, paymentCatalog, paymentsConfig, pushConfig]) => {
         if (!active) return;
         setState((prev) => ({
           ...prev,
           onboarding,
           paymentCatalog: paymentCatalog.items,
+          paymentsConfig,
+          pushConfig,
         }));
       })
       .catch(() => {
@@ -289,6 +382,30 @@ export const AppStoreProvider: React.FC<{children: React.ReactNode}> = ({childre
           ctx: cloneDefaultContext(),
           note: '',
           overlay: null,
+          paid: false,
+          entitlement: null,
+          pack: null,
+          packGenerating: false,
+          packError: null,
+          chart: null,
+          chartLoading: false,
+          summary: null,
+          summaryLoading: false,
+          summaryError: null,
+          callRequest: null,
+          dailyNoteOpens: 0,
+          pushPromptDismissed: false,
+          pushOptedIn: false,
+          dailyStatus: null,
+          dailyNoteLoading: false,
+          dailyMoodSaving: false,
+          askState: null,
+          askCurrentRecord: null,
+          askQuotaExceeded: false,
+          askQuotaMessage: null,
+          askLastCached: false,
+          today: {stage: 2, mood: null, done: false},
+          fit: null,
           screen: prev.screen === 'phone' ? 'phone' : 'welcome',
         }));
         return;
@@ -297,14 +414,21 @@ export const AppStoreProvider: React.FC<{children: React.ReactNode}> = ({childre
       const phone = user.phoneNumber ?? '';
       void seedCitiesCollectionIfAdmin().catch(() => {});
 
+      const initialOpens = getDailyNoteOpenCount(user.uid);
+      const initialDismissed = isPushPromptDismissed(user.uid);
+      const initialPermGranted = getNotificationPermission() === 'granted';
+
       try {
         const profile = await fetchUserProfile(user.uid);
         if (!active) return;
 
         if (profile) {
-          setState((prev) =>
-            hydrateFromFirestoreProfile(prev, profile, profile.onboardingCompleted)
-          );
+          setState((prev) => ({
+            ...hydrateFromFirestoreProfile(prev, profile, profile.onboardingCompleted),
+            dailyNoteOpens: initialOpens,
+            pushPromptDismissed: initialDismissed,
+            pushOptedIn: initialPermGranted,
+          }));
         } else {
           setState((prev) => ({
             ...prev,
@@ -314,6 +438,9 @@ export const AppStoreProvider: React.FC<{children: React.ReactNode}> = ({childre
             hasConsent: false,
             consentAcceptedAt: null,
             onboardingCompleted: false,
+            dailyNoteOpens: initialOpens,
+            pushPromptDismissed: initialDismissed,
+            pushOptedIn: initialPermGranted,
             screen: 'consent',
             overlay: null,
           }));
@@ -325,8 +452,51 @@ export const AppStoreProvider: React.FC<{children: React.ReactNode}> = ({childre
           authReady: true,
           uid: user.uid,
           phone,
+          dailyNoteOpens: initialOpens,
+          pushPromptDismissed: initialDismissed,
+          pushOptedIn: initialPermGranted,
           screen: prev.hasConsent ? 'about' : 'consent',
         }));
+      }
+
+      // Hydrate user's entitlement, latest Clarity Pack, Call request, Daily Note status, and Ask state
+      try {
+        const idToken = await user.getIdToken();
+        const [entRes, packRes, callRes, dailyRes, askRes] = await Promise.all([
+          api.getEntitlement(idToken).catch(() => ({entitlement: null})),
+          api.getLatestPack(idToken).catch(() => ({pack: null})),
+          api.getLatestCallRequest(idToken).catch(() => ({callRequest: null})),
+          api.getDailyStatus(idToken).catch(() => null),
+          api.getAskState('career', idToken).catch(() => null),
+        ]);
+        if (!active) return;
+        setState((prev) => {
+          const todayRead = Boolean(dailyRes?.todayNote?.readAt);
+          const unlockedTiming = Boolean(dailyRes?.timingCheckUnlocked);
+          return {
+            ...prev,
+            entitlement: entRes.entitlement,
+            pack: packRes.pack,
+            callRequest: callRes.callRequest,
+            paid: Boolean(entRes.entitlement?.clarityPack || packRes.pack || prev.paid),
+            dailyStatus: dailyRes ?? prev.dailyStatus,
+            streak: dailyRes ? dailyRes.streak : prev.streak,
+            today: {
+              ...prev.today,
+              done: todayRead,
+            },
+            owned: unlockedTiming ? {...prev.owned, timing: true} : prev.owned,
+            askState: askRes ?? prev.askState,
+            askCurrentRecord: askRes?.history?.[0] ?? prev.askCurrentRecord,
+            askQuotaExceeded: Boolean(askRes?.freeUsedToday),
+            ask: {
+              ...prev.ask,
+              used: Boolean(askRes?.freeUsedToday),
+            },
+          };
+        });
+      } catch {
+        // Non-fatal
       }
     });
 
@@ -335,6 +505,143 @@ export const AppStoreProvider: React.FC<{children: React.ReactNode}> = ({childre
       unsubscribe();
     };
   }, []);
+
+  const generateUserSummary = useCallback(
+    async (forceRegenerate = false): Promise<FreeSummaryRecord | null> => {
+      const user = auth.currentUser;
+      if (!state.uid || !user || !state.dob || !state.birthPlace) {
+        return null;
+      }
+      if (state.timeConfidence !== 'unknown' && !/^([01]\d|2[0-3]):([0-5]\d)$/.test(state.tob)) {
+        return null;
+      }
+
+      setState((prev) => ({
+        ...prev,
+        chartLoading: true,
+        summaryLoading: true,
+        summaryError: null,
+      }));
+
+      try {
+        const idToken = await user.getIdToken();
+        const res = await api.generateSummary(
+          {
+            birthDate: state.dob,
+            birthTime: state.timeConfidence === 'unknown' ? null : state.tob,
+            timeConfidence: state.timeConfidence,
+            lat: state.birthPlace.lat,
+            lng: state.birthPlace.lng,
+            situation: state.sit,
+            contextAnswers: state.ctx[state.sit],
+            note: state.note,
+            forceRegenerate,
+          },
+          idToken
+        );
+
+        setState((prev) => ({
+          ...prev,
+          chart: res.chart,
+          chartLoading: false,
+          summary: res.summary,
+          summaryLoading: false,
+          summaryError: null,
+        }));
+        return res.summary;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Unable to prepare your summary.';
+        setState((prev) => ({
+          ...prev,
+          chartLoading: false,
+          summaryLoading: false,
+          summaryError: msg,
+        }));
+        return null;
+      }
+    },
+    [
+      state.uid,
+      state.dob,
+      state.tob,
+      state.timeConfidence,
+      state.birthPlace,
+      state.sit,
+      state.ctx,
+      state.note,
+    ]
+  );
+
+  // Returning users landing on 'app' automatically hydrate their chart & validated summary
+  useEffect(() => {
+    const user = auth.currentUser;
+    if (!state.uid || !user || !state.dob || !state.birthPlace) {
+      return;
+    }
+    if (state.screen !== 'app' || !state.onboardingCompleted) {
+      return;
+    }
+    if (state.timeConfidence !== 'unknown' && !/^([01]\d|2[0-3]):([0-5]\d)$/.test(state.tob)) {
+      return;
+    }
+
+    let active = true;
+    setState((prev) => ({...prev, chartLoading: true, summaryLoading: true}));
+
+    user
+      .getIdToken()
+      .then((idToken) =>
+        api.generateSummary(
+          {
+            birthDate: state.dob,
+            birthTime: state.timeConfidence === 'unknown' ? null : state.tob,
+            timeConfidence: state.timeConfidence,
+            lat: state.birthPlace!.lat,
+            lng: state.birthPlace!.lng,
+            situation: state.sit,
+            contextAnswers: state.ctx[state.sit],
+            note: state.note,
+            forceRegenerate: false,
+          },
+          idToken
+        )
+      )
+      .then((res) => {
+        if (!active) return;
+        setState((prev) => ({
+          ...prev,
+          chart: res.chart,
+          chartLoading: false,
+          summary: res.summary,
+          summaryLoading: false,
+          summaryError: null,
+        }));
+      })
+      .catch(() => {
+        if (!active) return;
+        setState((prev) => ({
+          ...prev,
+          chartLoading: false,
+          summaryLoading: false,
+        }));
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [
+    state.uid,
+    state.dob,
+    state.tob,
+    state.timeConfidence,
+    state.birthPlace?.lat,
+    state.birthPlace?.lng,
+    state.sit,
+    state.ctx[state.sit].join(','),
+    state.note,
+    state.onboardingCompleted,
+    state.screen,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -369,12 +676,60 @@ export const AppStoreProvider: React.FC<{children: React.ReactNode}> = ({childre
   }, []);
 
   const openTodayNote = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      overlay: 'today',
-      today: {...prev.today, stage: prev.today.done ? 2 : 0},
-    }));
-  }, []);
+    setState((prev) => {
+      const nextCount = incrementDailyNoteOpenCount(prev.uid);
+      return {
+        ...prev,
+        overlay: 'today',
+        dailyNoteOpens: nextCount,
+        dailyNoteLoading: true,
+        today: {...prev.today, stage: 2},
+      };
+    });
+
+    const user = auth.currentUser;
+    if (!user) {
+      setState((prev) => ({...prev, dailyNoteLoading: false}));
+      return;
+    }
+
+    const chartInput =
+      state.dob && state.birthPlace
+        ? {
+            birthDate: state.dob,
+            birthTime: state.timeConfidence === 'unknown' ? null : state.tob,
+            timeConfidence: state.timeConfidence,
+            lat: state.birthPlace.lat,
+            lng: state.birthPlace.lng,
+          }
+        : undefined;
+
+    user
+      .getIdToken()
+      .then((idToken) =>
+        api.openDailyNote(
+          {
+            situation: state.sit,
+            contextAnswers: state.ctx[state.sit],
+            chartInput,
+          },
+          idToken
+        )
+      )
+      .then((res) => {
+        setState((prev) => ({
+          ...prev,
+          dailyStatus: res.status,
+          dailyNoteLoading: false,
+          streak: res.status.streak,
+          today: {...prev.today, done: true, stage: 2},
+          owned: res.status.timingCheckUnlocked ? {...prev.owned, timing: true} : prev.owned,
+        }));
+      })
+      .catch(() => {
+        setState((prev) => ({...prev, dailyNoteLoading: false}));
+      });
+  }, [state.dob, state.tob, state.timeConfidence, state.birthPlace, state.sit, state.ctx]);
 
   const selectMood = useCallback((mood: number) => {
     if (moodTimerRef.current) window.clearTimeout(moodTimerRef.current);
@@ -382,15 +737,36 @@ export const AppStoreProvider: React.FC<{children: React.ReactNode}> = ({childre
       ...prev,
       today: {...prev.today, mood},
     }));
-    moodTimerRef.current = window.setTimeout(() => {
-      setState((prev) => {
-        if (prev.overlay === 'today' && prev.today.stage === 0) {
-          return {...prev, today: {...prev.today, stage: 1}};
-        }
-        return prev;
-      });
-    }, 350);
   }, []);
+
+  const submitDailyMood = useCallback(
+    async (mood: MoodLabel) => {
+      const user = auth.currentUser;
+      if (!user) {
+        setState((prev) => ({...prev, today: {...prev.today, done: true, stage: 3}}));
+        return;
+      }
+
+      setState((prev) => ({...prev, dailyMoodSaving: true}));
+      try {
+        const idToken = await user.getIdToken();
+        const res = await api.saveDailyMood(mood, idToken);
+        setState((prev) => ({
+          ...prev,
+          dailyStatus: res.status,
+          dailyMoodSaving: false,
+          streak: res.status.streak,
+          today: {...prev.today, done: true, stage: 3},
+          owned: res.status.timingCheckUnlocked ? {...prev.owned, timing: true} : prev.owned,
+        }));
+        showToast(`Saved: feeling ${mood.toLowerCase()} today.`);
+      } catch {
+        setState((prev) => ({...prev, dailyMoodSaving: false}));
+        showToast('Could not save your mood right now.');
+      }
+    },
+    [showToast]
+  );
 
   const revealTodayCard = useCallback(() => {
     setState((prev) => ({...prev, today: {...prev.today, stage: 2}}));
@@ -476,6 +852,63 @@ export const AppStoreProvider: React.FC<{children: React.ReactNode}> = ({childre
     [showToast]
   );
 
+  const submitFitFeedback = useCallback(
+    async (fit: 'yes' | 'no', comment = '', fitLineOverride?: string) => {
+      const nextUiState: 'yes' | 'sent' = fit === 'yes' ? 'yes' : 'sent';
+      setState((prev) => ({...prev, fit: nextUiState}));
+      if (nextUiState === 'sent') {
+        showToast('Sent to your guide. Your reading will be adjusted.');
+      }
+
+      const user = auth.currentUser;
+      if (!user) return;
+
+      const sitQuestions = state.onboarding?.contextQuestions?.[state.sit];
+      const selectedIdx = state.ctx[state.sit]?.[0] ?? 0;
+      const derivedStatus =
+        state.summary?.userStatus ||
+        sitQuestions?.[0]?.options?.[selectedIdx]?.label ||
+        '';
+
+      const payload = {
+        situation: state.sit,
+        userStatus: derivedStatus.slice(0, 80),
+        fit,
+        comment: comment.trim().slice(0, 400),
+        fitLine: (fitLineOverride || state.summary?.fitLine || '').slice(0, 400),
+        summaryHeadline: (state.summary?.headline || '').slice(0, 180),
+      };
+
+      try {
+        const idToken = await user.getIdToken();
+        const res = await api.submitFeedback(payload, idToken);
+
+        // If preview Admin SDK lacks IAM, persist directly from owner client SDK to feedback/{id}
+        if (!res.persistedToFirestore) {
+          const feedbackId = res.id || `fb_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+          await setDoc(doc(db, 'feedback', feedbackId), {
+            uid: user.uid,
+            ...payload,
+            createdAt: serverTimestamp(),
+          });
+        }
+      } catch {
+        // Fallback direct Firestore write for authenticated owner
+        try {
+          const feedbackId = `fb_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+          await setDoc(doc(db, 'feedback', feedbackId), {
+            uid: user.uid,
+            ...payload,
+            createdAt: serverTimestamp(),
+          });
+        } catch {
+          // Non-blocking for UX
+        }
+      }
+    },
+    [state.sit, state.ctx, state.onboarding, state.summary, showToast]
+  );
+
   const toggleStep = useCallback((index: number) => {
     setState((prev) => {
       const next: [boolean, boolean, boolean] = [...prev.steps] as [boolean, boolean, boolean];
@@ -556,11 +989,22 @@ export const AppStoreProvider: React.FC<{children: React.ReactNode}> = ({childre
     const saved = await saveOnboardingProfile(user.uid, validation.data);
     setState((prev) => ({
       ...hydrateFromFirestoreProfile(prev, saved, false),
+      summary: null,
+      fit: null,
       screen: 'prep',
       overlay: null,
     }));
     return {ok: true};
-  }, [state.name, state.dob, state.tob, state.timeConfidence, state.birthPlace, state.sit, state.ctx, state.note]);
+  }, [
+    state.name,
+    state.dob,
+    state.tob,
+    state.timeConfidence,
+    state.birthPlace,
+    state.sit,
+    state.ctx,
+    state.note,
+  ]);
 
   const saveProfileEdits = useCallback(
     async (
@@ -579,6 +1023,8 @@ export const AppStoreProvider: React.FC<{children: React.ReactNode}> = ({childre
       const saved = await updateUserProfile(user.uid, validation.data);
       setState((prev) => ({
         ...hydrateFromFirestoreProfile(prev, saved, true),
+        summary: null,
+        fit: null,
         overlay: prev.overlay,
       }));
       showToast('Profile details saved.');
@@ -590,6 +1036,12 @@ export const AppStoreProvider: React.FC<{children: React.ReactNode}> = ({childre
   const deleteAccountAndData = useCallback(async () => {
     const user = auth.currentUser;
     if (!user) return;
+    try {
+      const idToken = await user.getIdToken();
+      await api.deleteAllAccountData(idToken);
+    } catch {
+      // Best-effort server cleanup across all collections before deleting client user profile & signing out
+    }
     await deleteAllUserData(user.uid);
     setState((prev) => ({
       ...prev,
@@ -607,7 +1059,27 @@ export const AppStoreProvider: React.FC<{children: React.ReactNode}> = ({childre
       sit: 'career',
       ctx: cloneDefaultContext(),
       note: '',
+      paid: false,
+      entitlement: null,
+      pack: null,
+      packGenerating: false,
+      packError: null,
+      callRequest: null,
+      dailyStatus: null,
+      askState: null,
+      askCurrentRecord: null,
+      askQuotaExceeded: false,
+      askQuotaMessage: null,
+      askLastCached: false,
+      today: {stage: 2, mood: null, done: false},
+      streak: 0,
       overlay: null,
+      chart: null,
+      chartLoading: false,
+      summary: null,
+      summaryLoading: false,
+      summaryError: null,
+      fit: null,
       screen: 'welcome',
       tab: 'home',
     }));
@@ -707,6 +1179,287 @@ export const AppStoreProvider: React.FC<{children: React.ReactNode}> = ({childre
     payTimersRef.current.push(t1);
   }, [state.pay, state.slot, state.paymentCatalog, applyPaidOutcome]);
 
+  const generateUserClarityPack = useCallback(async (): Promise<ClarityPackRecord | null> => {
+    const user = auth.currentUser;
+    if (!user || !state.dob || !state.birthPlace) {
+      setState((prev) => ({
+        ...prev,
+        packGenerating: false,
+        packError: 'Please complete your birth details in Profile first.',
+      }));
+      return null;
+    }
+
+    setState((prev) => ({
+      ...prev,
+      packGenerating: true,
+      packError: null,
+    }));
+
+    try {
+      const idToken = await user.getIdToken();
+      const res = await api.generateClarityPack(
+        {
+          birthDate: state.dob,
+          birthTime: state.timeConfidence === 'unknown' ? null : state.tob,
+          timeConfidence: state.timeConfidence,
+          lat: state.birthPlace.lat,
+          lng: state.birthPlace.lng,
+          situation: state.sit,
+          contextAnswers: state.ctx[state.sit],
+          note: state.note,
+          userName: state.name,
+        },
+        idToken
+      );
+
+      setState((prev) => ({
+        ...prev,
+        pack: res.pack,
+        packGenerating: false,
+        packError: null,
+        paid: true,
+      }));
+      return res.pack;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to prepare your Clarity Pack.';
+      setState((prev) => ({
+        ...prev,
+        packGenerating: false,
+        packError: msg,
+      }));
+      return null;
+    }
+  }, [
+    state.dob,
+    state.tob,
+    state.timeConfidence,
+    state.birthPlace,
+    state.sit,
+    state.ctx,
+    state.note,
+    state.name,
+  ]);
+
+  const unlockWithTestMode = useCallback(
+    async (
+      product: ClarityProductKey
+    ): Promise<{ok: true} | {ok: false; error: string}> => {
+      const user = auth.currentUser;
+      if (!user) {
+        return {ok: false, error: 'Please sign in first to unlock.'};
+      }
+
+      try {
+        const idToken = await user.getIdToken();
+        const unlockRes = await api.testUnlockOrder(product, idToken);
+
+        if (product === 'guide_call') {
+          setState((prev) => ({
+            ...prev,
+            entitlement: unlockRes.entitlement,
+            pay: null,
+            tab: 'guide',
+          }));
+          showToast('Guide call unlocked. Choose your preferred times below.');
+          return {ok: true};
+        }
+
+        setState((prev) => ({
+          ...prev,
+          entitlement: unlockRes.entitlement,
+          paid: true,
+          pay: null,
+          tab: 'plan',
+          packGenerating: true,
+          packError: null,
+        }));
+        showToast('Test mode unlocked. Preparing your Clarity Pack…');
+
+        // Trigger server-only Clarity Pack pipeline immediately
+        await generateUserClarityPack();
+        return {ok: true};
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Test unlock failed.';
+        return {ok: false, error: msg};
+      }
+    },
+    [generateUserClarityPack, showToast]
+  );
+
+  const refreshUserPack = useCallback(async (): Promise<ClarityPackRecord | null> => {
+    const user = auth.currentUser;
+    if (!user) return null;
+    try {
+      const idToken = await user.getIdToken();
+      const res = await api.getLatestPack(idToken);
+      setState((prev) => ({
+        ...prev,
+        pack: res.pack,
+        paid: Boolean(res.pack || prev.entitlement?.clarityPack || prev.paid),
+      }));
+      return res.pack;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const submitCallRequest = useCallback(
+    async (payload: {
+      windows: CallTimeWindow[];
+      language: CallLanguage;
+      question: string;
+    }): Promise<{ok: true; callRequest: CallRequestRecord} | {ok: false; error: string}> => {
+      const user = auth.currentUser;
+      if (!user) {
+        return {ok: false, error: 'Please sign in first to request a call.'};
+      }
+      try {
+        const idToken = await user.getIdToken();
+        const res = await api.createCallRequest(
+          {
+            packId: state.pack?.id ?? null,
+            userName: state.name,
+            windows: payload.windows,
+            language: payload.language,
+            question: payload.question,
+          },
+          idToken
+        );
+
+        // Mirror to owner Firestore if Admin SDK in preview lacks write IAM
+        if (!res.persistedToFirestore) {
+          await setDoc(doc(db, 'callRequests', res.callRequest.id), res.callRequest).catch(() => {});
+        }
+
+        setState((prev) => ({
+          ...prev,
+          callRequest: res.callRequest,
+          booked: true,
+        }));
+        showToast('Call request sent. Your guide will confirm a time soon.');
+        return {ok: true, callRequest: res.callRequest};
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Unable to send call request.';
+        return {ok: false, error: msg};
+      }
+    },
+    [state.pack?.id, state.name, showToast]
+  );
+
+  const refreshCallRequest = useCallback(async (): Promise<CallRequestRecord | null> => {
+    const user = auth.currentUser;
+    if (!user) return null;
+    try {
+      const idToken = await user.getIdToken();
+      const res = await api.getLatestCallRequest(idToken);
+      setState((prev) => ({...prev, callRequest: res.callRequest}));
+      return res.callRequest;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const enableDailyPushNotifications = useCallback(async (): Promise<
+    {ok: true} | {ok: false; error: string}
+  > => {
+    const user = auth.currentUser;
+    if (!user || !state.pushConfig.enabled || !state.pushConfig.vapidKey) {
+      return {ok: false, error: 'Notifications are not configured yet.'};
+    }
+    const idToken = await user.getIdToken();
+    const res = await enableDailyNotePush(user.uid, state.pushConfig.vapidKey, idToken);
+    if (res.ok) {
+      setState((prev) => ({...prev, pushOptedIn: true, pushPromptDismissed: true}));
+      showToast('Daily 8:00 AM note reminders enabled.');
+      return {ok: true};
+    }
+    return res;
+  }, [state.pushConfig.enabled, state.pushConfig.vapidKey, showToast]);
+
+  const dismissDailyPushPrompt = useCallback(() => {
+    dismissPushPrompt(state.uid);
+    setState((prev) => ({...prev, pushPromptDismissed: true}));
+  }, [state.uid]);
+
+  const toggleClarityPackStep = useCallback(
+    async (stepIndex: number) => {
+      const currentPack = state.pack;
+      const user = auth.currentUser;
+      if (!currentPack || currentPack.status !== 'released' || !user) return;
+      if (stepIndex < 0 || stepIndex > 4) return;
+
+      const nextDone = !currentPack.stepCompletions[stepIndex];
+      const nextCompletions = [...currentPack.stepCompletions] as [
+        boolean,
+        boolean,
+        boolean,
+        boolean,
+        boolean,
+      ];
+      nextCompletions[stepIndex] = nextDone;
+
+      const optimisticPack: ClarityPackRecord = {
+        ...currentPack,
+        stepCompletions: nextCompletions,
+        plan: {
+          ...currentPack.plan,
+          sevenDayPlan: currentPack.plan.sevenDayPlan.map((step, idx) =>
+            idx === stepIndex ? {...step, done: nextDone} : step
+          ) as ClarityPackRecord['plan']['sevenDayPlan'],
+        },
+      };
+
+      setState((prev) => ({...prev, pack: optimisticPack}));
+
+      try {
+        const idToken = await user.getIdToken();
+        const res = await api.togglePackStep(currentPack.id, stepIndex, nextDone, idToken);
+        setState((prev) => ({...prev, pack: res.pack}));
+
+        if (!res.persistedToFirestore) {
+          // Persist directly via client Firestore SDK under owner-only released-pack rule
+          await updateDoc(doc(db, 'packs', currentPack.id), {
+            stepCompletions: nextCompletions,
+            updatedAt: serverTimestamp(),
+          }).catch(() => {});
+        }
+      } catch {
+        // Fallback direct owner Firestore update
+        await updateDoc(doc(db, 'packs', currentPack.id), {
+          stepCompletions: nextCompletions,
+          updatedAt: serverTimestamp(),
+        }).catch(() => {});
+      }
+    },
+    [state.pack]
+  );
+
+  const refreshAskState = useCallback(async () => {
+    const user = auth.currentUser;
+    if (!user) return;
+    try {
+      const idToken = await user.getIdToken();
+      const res = await api.getAskState(state.sit, idToken);
+      setState((prev) => ({
+        ...prev,
+        askState: res,
+        askQuotaExceeded: res.freeUsedToday,
+        ask: {...prev.ask, used: res.freeUsedToday},
+      }));
+    } catch {
+      // Non-fatal
+    }
+  }, [state.sit]);
+
+  const selectAskHistoryItem = useCallback((record: AskRecord) => {
+    setState((prev) => ({
+      ...prev,
+      askCurrentRecord: record,
+      askLastCached: false,
+    }));
+  }, []);
+
   const askQuestion = useCallback(
     async (question: string, suggestionIndex: number) => {
       const trimmed = question.trim();
@@ -714,14 +1467,90 @@ export const AppStoreProvider: React.FC<{children: React.ReactNode}> = ({childre
         showToast('Type a question, or tap one below.');
         return;
       }
-
-      if (state.ask.used && state.ask.extra < 1) {
-        openPay('asks');
+      if (trimmed.length > 280) {
+        showToast('Please keep your question under 280 characters.');
         return;
       }
 
       const sit = state.sit;
       const ctx = state.ctx[sit];
+      const user = auth.currentUser;
+
+      if (user) {
+        setState((prev) => ({
+          ...prev,
+          ask: {...prev.ask, thinking: true},
+          askQuotaMessage: null,
+        }));
+
+        const chartInput =
+          state.dob && state.birthPlace
+            ? {
+                birthDate: state.dob,
+                birthTime: state.timeConfidence === 'unknown' ? null : state.tob,
+                timeConfidence: state.timeConfidence,
+                lat: state.birthPlace.lat,
+                lng: state.birthPlace.lng,
+              }
+            : undefined;
+
+        try {
+          const idToken = await user.getIdToken();
+          const res = await api.submitAskQuestion(
+            {
+              question: trimmed,
+              situation: sit,
+              contextAnswers: ctx,
+              chartInput,
+              note: state.note,
+            },
+            idToken
+          );
+
+          if (res.quotaExceeded) {
+            setState((prev) => ({
+              ...prev,
+              ask: {...prev.ask, thinking: false, used: true},
+              askState: res.state,
+              askQuotaExceeded: true,
+              askQuotaMessage: res.message || 'Your free question resets tomorrow',
+            }));
+            showToast(res.message || 'Your free question resets tomorrow');
+            return;
+          }
+
+          setState((prev) => ({
+            ...prev,
+            ask: {
+              ...prev.ask,
+              thinking: false,
+              used: res.state.freeUsedToday,
+            },
+            askState: res.state,
+            askCurrentRecord: res.ask,
+            askLastCached: res.cached,
+            askQuotaExceeded: res.state.freeUsedToday,
+            askQuotaMessage: null,
+          }));
+          if (res.cached) {
+            showToast('Showing your saved answer from today.');
+          }
+        } catch (err) {
+          setState((prev) => ({
+            ...prev,
+            ask: {...prev.ask, thinking: false},
+          }));
+          const msg = err instanceof Error ? err.message : 'Could not fetch your answer right now.';
+          showToast(msg);
+        }
+        return;
+      }
+
+      // Guest fallback (unauthenticated preview)
+      if (state.ask.used && state.ask.extra < 1) {
+        openPay('asks');
+        return;
+      }
 
       setState((prev) => ({
         ...prev,
@@ -735,23 +1564,15 @@ export const AppStoreProvider: React.FC<{children: React.ReactNode}> = ({childre
       }));
 
       try {
-        const [answer] = await Promise.all([
-          api.postAsk({
-            situation: sit,
-            ctx,
-            question: trimmed,
-            suggestionIndex,
-          }),
-          new Promise((resolve) => window.setTimeout(resolve, 1300)),
-        ]);
-
+        const answer = await api.postAsk({
+          situation: sit,
+          ctx,
+          question: trimmed,
+          suggestionIndex,
+        });
         setState((prev) => ({
           ...prev,
-          ask: {
-            ...prev.ask,
-            thinking: false,
-            cur: answer,
-          },
+          ask: {...prev.ask, thinking: false, cur: answer},
         }));
       } catch {
         setState((prev) => ({
@@ -761,14 +1582,33 @@ export const AppStoreProvider: React.FC<{children: React.ReactNode}> = ({childre
         showToast('Could not fetch your answer right now.');
       }
     },
-    [state.ask.used, state.ask.extra, state.sit, state.ctx, openPay, showToast]
+    [
+      state.ask.used,
+      state.ask.extra,
+      state.sit,
+      state.ctx,
+      state.dob,
+      state.tob,
+      state.timeConfidence,
+      state.birthPlace,
+      state.note,
+      openPay,
+      showToast,
+    ]
   );
 
   const trimmedName = state.name.trim() || 'Friend';
   const initials = trimmedName.slice(0, 1).toUpperCase();
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-  const currentStreak = state.streak + (state.today.done ? 1 : 0);
+  const currentStreak = state.dailyStatus ? state.dailyStatus.streak : state.today.done ? 1 : 0;
+  const shouldShowPushOptIn = Boolean(
+    state.pushConfig.enabled &&
+      state.pushConfig.vapidKey &&
+      state.dailyNoteOpens >= 2 &&
+      !state.pushOptedIn &&
+      !state.pushPromptDismissed
+  );
 
   return (
     <AppStoreContext.Provider
@@ -777,12 +1617,14 @@ export const AppStoreProvider: React.FC<{children: React.ReactNode}> = ({childre
         initials,
         greeting,
         currentStreak,
+        shouldShowPushOptIn,
         goScreen,
         setTab,
         openOverlay,
         closeOverlay,
         openTodayNote,
         selectMood,
+        submitDailyMood,
         revealTodayCard,
         completeTodayNote,
         closeTodayNote,
@@ -797,6 +1639,8 @@ export const AppStoreProvider: React.FC<{children: React.ReactNode}> = ({childre
         setNote,
         setRange,
         setFit,
+        submitFitFeedback,
+        generateUserSummary,
         toggleStep,
         togglePractice,
         setSlot,
@@ -804,10 +1648,20 @@ export const AppStoreProvider: React.FC<{children: React.ReactNode}> = ({childre
         completeCall,
         openEditContext,
         askQuestion,
+        selectAskHistoryItem,
+        refreshAskState,
         openPay,
         cancelPay,
         setPayMethod,
         confirmPay,
+        unlockWithTestMode,
+        generateUserClarityPack,
+        refreshUserPack,
+        toggleClarityPackStep,
+        submitCallRequest,
+        refreshCallRequest,
+        enableDailyPushNotifications,
+        dismissDailyPushPrompt,
         showToast,
         submitConsent,
         completeOnboarding,

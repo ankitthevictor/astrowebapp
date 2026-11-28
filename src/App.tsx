@@ -14,9 +14,19 @@ import {ProfileOverlay} from './components/overlays/ProfileOverlay';
 import {ReportOverlay} from './components/overlays/ReportOverlay';
 import {RetreatOverlay} from './components/overlays/RetreatOverlay';
 import {TodayNoteOverlay} from './components/overlays/TodayNoteOverlay';
+import {ConsoleSidebarShell} from './components/console/ConsoleLayout';
 import {AboutScreen} from './components/screens/AboutScreen';
+import {AdminChartPage} from './components/screens/AdminChartPage';
+import {AdminContentPage} from './components/screens/AdminContentPage';
 import {ConsentScreen} from './components/screens/ConsentScreen';
+import {ConsoleCallsPage} from './components/screens/ConsoleCallsPage';
+import {ConsoleClientsPage} from './components/screens/ConsoleClientsPage';
+import {ConsoleDashboardPage} from './components/screens/ConsoleDashboardPage';
+import {ConsoleHomePage} from './components/screens/ConsoleHomePage';
+import {ConsoleSafetyLabPage} from './components/screens/ConsoleSafetyLabPage';
+import {ConsoleWhatsappPage} from './components/screens/ConsoleWhatsappPage';
 import {ContextScreen} from './components/screens/ContextScreen';
+import {GuideReviewConsolePage} from './components/screens/GuideReviewConsolePage';
 import {PhoneLoginScreen} from './components/screens/PhoneLoginScreen';
 import {PreparingScreen} from './components/screens/PreparingScreen';
 import {SituationScreen} from './components/screens/SituationScreen';
@@ -139,6 +149,98 @@ const AppShell: React.FC = () => {
 };
 
 export default function App() {
+  const pathname =
+    typeof window !== 'undefined' ? window.location.pathname.replace(/\/+$/, '') : '';
+
+  if (pathname === '/admin/chart') {
+    return (
+      <ErrorBoundary>
+        <AdminChartPage />
+      </ErrorBoundary>
+    );
+  }
+
+  if (pathname === '/admin/content') {
+    return (
+      <ErrorBoundary>
+        <ConsoleSidebarShell activeNav="content">
+          <AdminContentPage />
+        </ConsoleSidebarShell>
+      </ErrorBoundary>
+    );
+  }
+
+  if (pathname === '/console') {
+    return (
+      <ErrorBoundary>
+        <ConsoleHomePage />
+      </ErrorBoundary>
+    );
+  }
+
+  if (pathname === '/console/review') {
+    return (
+      <ErrorBoundary>
+        <ConsoleSidebarShell activeNav="review">
+          <GuideReviewConsolePage />
+        </ConsoleSidebarShell>
+      </ErrorBoundary>
+    );
+  }
+
+  if (pathname === '/console/calls') {
+    return (
+      <ErrorBoundary>
+        <ConsoleSidebarShell activeNav="calls">
+          <ConsoleCallsPage />
+        </ConsoleSidebarShell>
+      </ErrorBoundary>
+    );
+  }
+
+  if (pathname === '/console/whatsapp') {
+    return (
+      <ErrorBoundary>
+        <ConsoleSidebarShell activeNav="whatsapp">
+          <ConsoleWhatsappPage />
+        </ConsoleSidebarShell>
+      </ErrorBoundary>
+    );
+  }
+
+  if (pathname === '/console/clients') {
+    return (
+      <ErrorBoundary>
+        <ConsoleClientsPage />
+      </ErrorBoundary>
+    );
+  }
+
+  if (pathname.startsWith('/console/clients/')) {
+    const clientUid = decodeURIComponent(pathname.slice('/console/clients/'.length));
+    return (
+      <ErrorBoundary>
+        <ConsoleClientsPage initialUid={clientUid} />
+      </ErrorBoundary>
+    );
+  }
+
+  if (pathname === '/console/safety') {
+    return (
+      <ErrorBoundary>
+        <ConsoleSafetyLabPage />
+      </ErrorBoundary>
+    );
+  }
+
+  if (pathname === '/console/dashboard') {
+    return (
+      <ErrorBoundary>
+        <ConsoleDashboardPage />
+      </ErrorBoundary>
+    );
+  }
+
   return (
     <ErrorBoundary>
       <AppStoreProvider>

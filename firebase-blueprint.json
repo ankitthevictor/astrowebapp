@@ -92,21 +92,10 @@
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
-        "isOver18": {
-          "type": "boolean"
-        },
-        "acceptedDataUse": {
-          "type": "boolean"
-        },
-        "policyVersion": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 20
-        },
-        "acceptedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "isOver18": {"type": "boolean"},
+        "acceptedDataUse": {"type": "boolean"},
+        "policyVersion": {"type": "string", "minLength": 1, "maxLength": 20},
+        "acceptedAt": {"type": "string", "format": "date-time"}
       },
       "required": ["uid", "isOver18", "acceptedDataUse", "policyVersion", "acceptedAt"]
     },
@@ -121,10 +110,7 @@
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "createdAt": {"type": "string", "format": "date-time"}
       },
       "required": ["uid", "createdAt"]
     },
@@ -133,34 +119,424 @@
       "description": "Seeded Indian city entry for place-of-birth autocomplete.",
       "type": "object",
       "properties": {
-        "name": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 80
-        },
-        "searchName": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 80
-        },
-        "state": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 80
-        },
-        "country": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 40
-        },
-        "lat": {
-          "type": "number"
-        },
-        "lng": {
-          "type": "number"
-        }
+        "name": {"type": "string", "minLength": 1, "maxLength": 80},
+        "searchName": {"type": "string", "minLength": 1, "maxLength": 80},
+        "state": {"type": "string", "minLength": 1, "maxLength": 80},
+        "country": {"type": "string", "minLength": 1, "maxLength": 40},
+        "lat": {"type": "number"},
+        "lng": {"type": "number"}
       },
       "required": ["name", "searchName", "state", "country", "lat", "lng"]
+    },
+    "UserChart": {
+      "title": "UserChart",
+      "description": "Server-computed deterministic birth chart and chartFacts cache stored at charts/{uid}. Owner read only; server writes.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "engineVersion": {"type": "string", "minLength": 1, "maxLength": 40},
+        "inputHash": {"type": "string", "minLength": 8, "maxLength": 64},
+        "asOfDate": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+        "chart": {"type": "object"},
+        "chartFacts": {"type": "object"},
+        "updatedAt": {"type": "string", "format": "date-time"}
+      },
+      "required": ["uid", "engineVersion", "inputHash", "asOfDate", "chart", "chartFacts", "updatedAt"]
+    },
+    "UserSummary": {
+      "title": "UserSummary",
+      "description": "Validated free pattern summary generated from chartFacts + situation + context answers, cached at summaries/{uid}. Owner read only; server writes.",
+      "type": "object",
+      "properties": {
+        "uid": {"type": "string", "minLength": 1, "maxLength": 128},
+        "inputHash": {"type": "string", "minLength": 8, "maxLength": 64},
+        "situation": {"type": "string", "enum": ["career", "love", "money", "family", "decision", "stuck"]},
+        "userStatus": {"type": "string", "maxLength": 80},
+        "contextChips": {"type": "array"},
+        "headline": {"type": "string", "maxLength": 160},
+        "whyFacts": {"type": "array"},
+        "chips": {"type": "array"},
+        "fitLine": {"type": "string", "maxLength": 400},
+        "source": {"type": "string", "enum": ["gemini", "fallback_default"]},
+        "regenerated": {"type": "boolean"},
+        "droppedWhyFactsCount": {"type": "number"},
+        "model": {"type": "string", "maxLength": 80},
+        "createdAt": {"type": "string", "format": "date-time"},
+        "updatedAt": {"type": "string", "format": "date-time"}
+      },
+      "required": ["uid", "inputHash", "situation", "headline", "whyFacts", "chips", "fitLine", "source", "updatedAt"]
+    },
+    "FeedbackEntry": {
+      "title": "FeedbackEntry",
+      "description": "User response to the 'Does this fit your life?' card stored at feedback/{feedbackId}.",
+      "type": "object",
+      "properties": {
+        "uid": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "situation": {"type": "string", "enum": ["career", "love", "money", "family", "decision", "stuck"]},
+        "userStatus": {"type": "string", "maxLength": 80},
+        "fit": {"type": "string", "enum": ["yes", "no"]},
+        "comment": {"type": "string", "maxLength": 400},
+        "fitLine": {"type": "string", "maxLength": 400},
+        "summaryHeadline": {"type": "string", "maxLength": 180},
+        "createdAt": {"type": "string", "format": "date-time"}
+      },
+      "required": ["uid", "situation", "userStatus", "fit", "comment", "fitLine", "summaryHeadline", "createdAt"]
+    },
+    "ContentSituation": {
+      "title": "ContentSituation",
+      "description": "Situation metadata and default headline in the Divtara content store.",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string"},
+        "status": {"type": "string", "enum": ["DRAFT", "ACTIVE", "INACTIVE"]},
+        "key": {"type": "string", "enum": ["career", "love", "money", "family", "decision", "stuck"]},
+        "label": {"type": "string"},
+        "icon": {"type": "string"},
+        "headline_default": {"type": "string"},
+        "win": {"type": "string"},
+        "decision_question": {"type": "string"},
+        "call_note": {"type": "string"},
+        "lean_left": {"type": "string"},
+        "lean_right": {"type": "string"},
+        "coach_type": {"type": "string"},
+        "practice": {"type": "string"},
+        "sort_order": {"type": "number"}
+      },
+      "required": ["id", "status", "key", "label", "headline_default"]
+    },
+    "ContentContextQuestion": {
+      "title": "ContentContextQuestion",
+      "description": "Context question row per situation.",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string"},
+        "status": {"type": "string", "enum": ["DRAFT", "ACTIVE", "INACTIVE"]},
+        "situation": {"type": "string"},
+        "question_index": {"type": "number"},
+        "label": {"type": "string"},
+        "options": {"type": "array"},
+        "default_option": {"type": "number"}
+      },
+      "required": ["id", "status", "situation", "question_index", "label", "options"]
+    },
+    "ContentPlaybook": {
+      "title": "ContentPlaybook",
+      "description": "3-step practical playbook per situation and stage.",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string"},
+        "status": {"type": "string", "enum": ["DRAFT", "ACTIVE", "INACTIVE"]},
+        "situation": {"type": "string"},
+        "stage": {"type": "string"},
+        "step_1": {"type": "string"},
+        "due_1": {"type": "string"},
+        "step_2": {"type": "string"},
+        "due_2": {"type": "string"},
+        "step_3": {"type": "string"},
+        "due_3": {"type": "string"},
+        "coach_type": {"type": "string"},
+        "practice": {"type": "string"}
+      },
+      "required": ["id", "status", "situation", "stage", "step_1", "due_1", "step_2", "due_2", "step_3", "due_3", "coach_type", "practice"]
+    },
+    "ContentDailyNote": {
+      "title": "ContentDailyNote",
+      "description": "Daily note row per situation.",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string"},
+        "status": {"type": "string", "enum": ["DRAFT", "ACTIVE", "INACTIVE"]},
+        "situation": {"type": "string"},
+        "line": {"type": "string"},
+        "insight": {"type": "string"},
+        "action": {"type": "string"},
+        "low_energy_action": {"type": "string"},
+        "good_hour_label": {"type": "string"},
+        "hour_window": {"type": "string"}
+      },
+      "required": ["id", "status", "situation", "line", "insight", "action", "low_energy_action", "good_hour_label"]
+    },
+    "ContentRatingsRule": {
+      "title": "ContentRatingsRule",
+      "description": "Transit-driven rating rule (1-5) for career, love, money, or energy.",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string"},
+        "status": {"type": "string", "enum": ["DRAFT", "ACTIVE", "INACTIVE"]},
+        "area": {"type": "string", "enum": ["career", "love", "money", "energy"]},
+        "transit_condition": {"type": "string"},
+        "rating": {"type": "number"},
+        "line": {"type": "string"},
+        "range": {"type": "string", "enum": ["today", "week", "month"]}
+      },
+      "required": ["id", "status", "area", "transit_condition", "rating", "line"]
+    },
+    "ContentTarotCard": {
+      "title": "ContentTarotCard",
+      "description": "One of 78 tarot cards with a calm one-line reflection question.",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string"},
+        "status": {"type": "string", "enum": ["DRAFT", "ACTIVE", "INACTIVE"]},
+        "card": {"type": "string"},
+        "reflection": {"type": "string"},
+        "arcana": {"type": "string"},
+        "number": {"type": "number"}
+      },
+      "required": ["id", "status", "card", "reflection"]
+    },
+    "ContentAskChip": {
+      "title": "ContentAskChip",
+      "description": "Suggested starter question chip for Ask Divtara per situation.",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string"},
+        "status": {"type": "string", "enum": ["DRAFT", "ACTIVE", "INACTIVE"]},
+        "situation": {"type": "string"},
+        "question": {"type": "string"},
+        "sort_order": {"type": "number"}
+      },
+      "required": ["id", "status", "situation", "question", "sort_order"]
+    },
+    "ContentFitLine": {
+      "title": "ContentFitLine",
+      "description": "Personalized grounding check line for the 'Does this fit your life?' card by situation and status.",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string"},
+        "status": {"type": "string", "enum": ["DRAFT", "ACTIVE", "INACTIVE"]},
+        "situation": {"type": "string"},
+        "user_status": {"type": "string"},
+        "sub_status": {"type": "string"},
+        "line": {"type": "string"}
+      },
+      "required": ["id", "status", "situation", "user_status", "line"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Payment or test-mode unlock order stored at orders/{orderId}. Owner/guide/admin read; server writes.",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string"},
+        "uid": {"type": "string", "minLength": 1, "maxLength": 128},
+        "product": {"type": "string", "enum": ["clarity_pack", "clarity_pack_call"]},
+        "amount": {"type": "number"},
+        "mode": {"type": "string", "enum": ["TEST", "LIVE"]},
+        "status": {"type": "string", "enum": ["paid_test", "paid", "pending", "failed"]},
+        "createdAt": {"type": "string", "format": "date-time"}
+      },
+      "required": ["id", "uid", "product", "amount", "mode", "status", "createdAt"]
+    },
+    "Entitlement": {
+      "title": "Entitlement",
+      "description": "Active Clarity Pack entitlement stored at entitlements/{uid}. Owner/guide/admin read; server writes.",
+      "type": "object",
+      "properties": {
+        "uid": {"type": "string", "minLength": 1, "maxLength": 128},
+        "clarityPack": {"type": "boolean"},
+        "guideCallIncluded": {"type": "boolean"},
+        "product": {"type": "string", "enum": ["clarity_pack", "clarity_pack_call"]},
+        "activeOrderId": {"type": "string"},
+        "mode": {"type": "string", "enum": ["TEST", "LIVE"]},
+        "grantedAt": {"type": "string", "format": "date-time"},
+        "updatedAt": {"type": "string", "format": "date-time"}
+      },
+      "required": ["uid", "clarityPack", "guideCallIncluded", "product", "activeOrderId", "mode", "grantedAt", "updatedAt"]
+    },
+    "ClarityPack": {
+      "title": "ClarityPack",
+      "description": "Generated Clarity Pack stored at packs/{packId}. Owner reads own and toggles 5 stepCompletions only when released; server/guide writes status and plan.",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string"},
+        "uid": {"type": "string", "minLength": 1, "maxLength": 128},
+        "orderId": {"type": "string"},
+        "product": {"type": "string", "enum": ["clarity_pack", "clarity_pack_call", "guide_call"]},
+        "situation": {"type": "string", "enum": ["career", "love", "money", "family", "decision", "stuck"]},
+        "status": {"type": "string", "enum": ["in_review", "changes_requested", "released"]},
+        "astroNotes": {"type": "array"},
+        "playbookId": {"type": "string"},
+        "tarotCard": {"type": "object"},
+        "plan": {"type": "object"},
+        "stepCompletions": {"type": "array"},
+        "safetyFlags": {"type": "array"},
+        "releasedBy": {"type": "string"},
+        "releasedAt": {"type": "string", "format": "date-time"},
+        "checkInDate": {"type": "string"},
+        "createdAt": {"type": "string", "format": "date-time"},
+        "updatedAt": {"type": "string", "format": "date-time"}
+      },
+      "required": ["id", "uid", "orderId", "product", "situation", "status", "plan", "stepCompletions", "createdAt", "updatedAt"]
+    },
+    "CallRequest": {
+      "title": "CallRequest",
+      "description": "User guide call request stored at callRequests/{requestId}. Owner creates & reads own; guide/admin reads all and updates schedule/status/nextStep.",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string"},
+        "uid": {"type": "string", "minLength": 1, "maxLength": 128},
+        "packId": {"type": "string"},
+        "userName": {"type": "string", "maxLength": 80},
+        "userPhone": {"type": "string", "maxLength": 24},
+        "windows": {"type": "array"},
+        "language": {"type": "string", "enum": ["English", "Hindi", "Hinglish", "Kannada"]},
+        "question": {"type": "string", "minLength": 3, "maxLength": 300},
+        "status": {"type": "string", "enum": ["requested", "confirming", "scheduled", "completed", "cancelled"]},
+        "scheduledAt": {"type": "string", "format": "date-time"},
+        "meetLink": {"type": "string", "maxLength": 300},
+        "guideName": {"type": "string", "maxLength": 80},
+        "nextStep": {"type": "string", "maxLength": 500},
+        "cancelReason": {"type": "string", "maxLength": 200},
+        "createdAt": {"type": "string", "format": "date-time"},
+        "updatedAt": {"type": "string", "format": "date-time"}
+      },
+      "required": ["id", "uid", "windows", "language", "question", "status", "createdAt", "updatedAt"]
+    },
+    "WaQueueItem": {
+      "title": "WaQueueItem",
+      "description": "Server-generated manual WhatsApp ops message queue item stored at waQueue/{queueId} (guide/admin only).",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string"},
+        "dedupeKey": {"type": "string", "maxLength": 160},
+        "trigger": {"type": "string", "enum": ["plan_released", "call_scheduled", "call_reminder", "next_step_saved", "checkin_day_7", "checkin_day_30"]},
+        "uid": {"type": "string"},
+        "refId": {"type": "string"},
+        "recipientName": {"type": "string", "maxLength": 80},
+        "recipientPhone": {"type": "string", "maxLength": 24},
+        "normalizedPhone": {"type": "string", "maxLength": 20},
+        "messageText": {"type": "string", "maxLength": 800},
+        "waMeUrl": {"type": "string", "maxLength": 1200},
+        "status": {"type": "string", "enum": ["pending", "sent", "skipped"]},
+        "sentAt": {"type": "string", "format": "date-time"},
+        "sentBy": {"type": "string"},
+        "skippedAt": {"type": "string", "format": "date-time"},
+        "skippedBy": {"type": "string"},
+        "createdAt": {"type": "string", "format": "date-time"},
+        "updatedAt": {"type": "string", "format": "date-time"}
+      },
+      "required": ["id", "dedupeKey", "trigger", "uid", "refId", "messageText", "waMeUrl", "status", "createdAt", "updatedAt"]
+    },
+    "WaTemplate": {
+      "title": "WaTemplate",
+      "description": "Editable WhatsApp ops message template stored at waTemplates/{docId} (guide/admin only).",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string"},
+        "status": {"type": "string", "enum": ["DRAFT", "ACTIVE", "INACTIVE"]},
+        "trigger": {"type": "string", "enum": ["plan_released", "call_scheduled", "call_reminder", "next_step_saved", "checkin_day_7", "checkin_day_30"]},
+        "label": {"type": "string", "maxLength": 80},
+        "body": {"type": "string", "maxLength": 600},
+        "updatedAt": {"type": "string", "format": "date-time"}
+      },
+      "required": ["id", "status", "trigger", "label", "body"]
+    },
+    "FcmToken": {
+      "title": "FcmToken",
+      "description": "User's Web Push FCM registration token stored at users/{uid}/fcmTokens/{tokenId} (owner only).",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string"},
+        "uid": {"type": "string", "minLength": 1, "maxLength": 128},
+        "token": {"type": "string", "minLength": 20, "maxLength": 512},
+        "userAgent": {"type": "string", "maxLength": 180},
+        "createdAt": {"type": "string", "format": "date-time"},
+        "updatedAt": {"type": "string", "format": "date-time"}
+      },
+      "required": ["id", "uid", "token", "createdAt", "updatedAt"]
+    },
+    "DailyNote": {
+      "title": "DailyNote",
+      "description": "One daily guidance note per user per IST day stored at dailyNotes/{uid}_{yyyy-mm-dd} (owner read; server writes).",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string"},
+        "uid": {"type": "string", "minLength": 1, "maxLength": 128},
+        "dateIst": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
+        "dateLabel": {"type": "string"},
+        "situation": {"type": "string", "enum": ["career", "love", "money", "family", "decision", "stuck"]},
+        "title": {"type": "string", "maxLength": 120},
+        "body": {"type": "array", "items": {"type": "string"}},
+        "action": {"type": "string", "maxLength": 220},
+        "reflectionQuestion": {"type": "string", "maxLength": 220},
+        "goodHour": {"type": "string"},
+        "goodHourLabel": {"type": "string"},
+        "factIds": {"type": "array", "items": {"type": "string"}},
+        "source": {"type": "string", "enum": ["gemini", "content_fallback"]},
+        "model": {"type": "string"},
+        "readAt": {"type": "string", "format": "date-time"},
+        "createdAt": {"type": "string", "format": "date-time"},
+        "updatedAt": {"type": "string", "format": "date-time"}
+      },
+      "required": ["id", "uid", "dateIst", "situation", "title", "body", "action", "reflectionQuestion", "source", "createdAt", "updatedAt"]
+    },
+    "Mood": {
+      "title": "Mood",
+      "description": "One-tap daily mood check stored at moods/{uid}_{yyyy-mm-dd} (owner read; server writes).",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string"},
+        "uid": {"type": "string", "minLength": 1, "maxLength": 128},
+        "dateIst": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
+        "mood": {"type": "string", "enum": ["Calm", "Okay", "Stretched", "Low", "Hopeful"]},
+        "createdAt": {"type": "string", "format": "date-time"},
+        "updatedAt": {"type": "string", "format": "date-time"}
+      },
+      "required": ["id", "uid", "dateIst", "mood", "createdAt", "updatedAt"]
+    },
+    "Ask": {
+      "title": "Ask",
+      "description": "Ask Divtara question, topic/off-topic classification, and grounded 3-part answer stored at asks/{askId} (owner read; server writes).",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string"},
+        "uid": {"type": "string", "minLength": 1, "maxLength": 128},
+        "dateIst": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
+        "question": {"type": "string", "maxLength": 280},
+        "normalizedQuestion": {"type": "string", "maxLength": 280},
+        "topic": {"type": "string", "enum": ["career", "money", "relationships", "family", "health-general", "study", "move", "other", "off_topic"]},
+        "offTopic": {"type": "boolean"},
+        "offTopicReason": {"type": "string"},
+        "countedAgainstQuota": {"type": "boolean"},
+        "redirectMessage": {"type": "string"},
+        "answer": {"type": "object"},
+        "factIds": {"type": "array", "items": {"type": "string"}},
+        "source": {"type": "string", "enum": ["gemini", "fallback", "redirect", "cache"]},
+        "createdAt": {"type": "string", "format": "date-time"}
+      },
+      "required": ["id", "uid", "dateIst", "question", "normalizedQuestion", "topic", "offTopic", "countedAgainstQuota", "source", "createdAt"]
+    },
+    "GuideNote": {
+      "title": "GuideNote",
+      "description": "Private guide/admin notes about a client stored at guideNotes/{uid} (guide/admin only).",
+      "type": "object",
+      "properties": {
+        "uid": {"type": "string", "minLength": 1, "maxLength": 128},
+        "note": {"type": "string", "maxLength": 2000},
+        "updatedBy": {"type": "string", "maxLength": 120},
+        "updatedAt": {"type": "string", "format": "date-time"}
+      },
+      "required": ["uid", "note", "updatedBy", "updatedAt"]
+    },
+    "RefundRequest": {
+      "title": "RefundRequest",
+      "description": "Placeholder refund request marker stored at refundRequests/{requestId} (guide/admin only; no payment action).",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string"},
+        "uid": {"type": "string", "minLength": 1, "maxLength": 128},
+        "orderId": {"type": "string", "maxLength": 120},
+        "reason": {"type": "string", "maxLength": 400},
+        "status": {"type": "string", "enum": ["requested"]},
+        "recordedBy": {"type": "string", "maxLength": 120},
+        "createdAt": {"type": "string", "format": "date-time"}
+      },
+      "required": ["id", "uid", "reason", "status", "recordedBy", "createdAt"]
     }
   },
   "firestore": {
@@ -187,6 +563,98 @@
     "/cities/{cityId}": {
       "schema": {"$ref": "#/entities/City"},
       "description": "Seeded Indian cities catalog for birth place autocomplete."
+    },
+    "/charts/{uid}": {
+      "schema": {"$ref": "#/entities/UserChart"},
+      "description": "Server-computed birth chart cache and chartFacts JSON (owner read only; server writes)."
+    },
+    "/summaries/{uid}": {
+      "schema": {"$ref": "#/entities/UserSummary"},
+      "description": "Validated free pattern summary generated from chartFacts + context (owner read only; server writes)."
+    },
+    "/feedback/{feedbackId}": {
+      "schema": {"$ref": "#/entities/FeedbackEntry"},
+      "description": "User fit-card responses ('Yes, it fits' / 'Not quite' + note)."
+    },
+    "/situations/{docId}": {
+      "schema": {"$ref": "#/entities/ContentSituation"},
+      "description": "Content store: life situations and default headlines (signed-in read; admin write)."
+    },
+    "/context_questions/{docId}": {
+      "schema": {"$ref": "#/entities/ContentContextQuestion"},
+      "description": "Content store: context questions per situation (signed-in read; admin write)."
+    },
+    "/playbooks/{docId}": {
+      "schema": {"$ref": "#/entities/ContentPlaybook"},
+      "description": "Content store: 3-step playbooks per situation and stage (signed-in read; admin write)."
+    },
+    "/daily_notes/{docId}": {
+      "schema": {"$ref": "#/entities/ContentDailyNote"},
+      "description": "Content store: daily guidance notes per situation (signed-in read; admin write)."
+    },
+    "/ratings_rules/{docId}": {
+      "schema": {"$ref": "#/entities/ContentRatingsRule"},
+      "description": "Content store: area rating rules by transit condition (signed-in read; admin write)."
+    },
+    "/tarot/{docId}": {
+      "schema": {"$ref": "#/entities/ContentTarotCard"},
+      "description": "Content store: 78 tarot cards with reflection questions (signed-in read; admin write)."
+    },
+    "/ask_chips/{docId}": {
+      "schema": {"$ref": "#/entities/ContentAskChip"},
+      "description": "Content store: Ask Divtara suggestion chips per situation (signed-in read; admin write)."
+    },
+    "/fit_lines/{docId}": {
+      "schema": {"$ref": "#/entities/ContentFitLine"},
+      "description": "Content store: fit-card copy by situation and user status (signed-in read; admin write)."
+    },
+    "/orders/{orderId}": {
+      "schema": {"$ref": "#/entities/Order"},
+      "description": "Payment and test-unlock order records (owner/guide/admin read; server writes)."
+    },
+    "/entitlements/{uid}": {
+      "schema": {"$ref": "#/entities/Entitlement"},
+      "description": "Active Clarity Pack entitlements per user (owner/guide/admin read; server writes)."
+    },
+    "/packs/{packId}": {
+      "schema": {"$ref": "#/entities/ClarityPack"},
+      "description": "Clarity Pack records (owner reads own & ticks steps on released pack; guide/server writes status and content)."
+    },
+    "/users/{uid}/fcmTokens/{tokenId}": {
+      "schema": {"$ref": "#/entities/FcmToken"},
+      "description": "Owner-only FCM Web Push registration tokens for daily note reminders."
+    },
+    "/callRequests/{requestId}": {
+      "schema": {"$ref": "#/entities/CallRequest"},
+      "description": "Guide call requests (owner creates/reads own; guide/admin reads all and updates schedule/status/nextStep)."
+    },
+    "/waQueue/{queueId}": {
+      "schema": {"$ref": "#/entities/WaQueueItem"},
+      "description": "Manual WhatsApp ops send queue (guide/admin only)."
+    },
+    "/waTemplates/{docId}": {
+      "schema": {"$ref": "#/entities/WaTemplate"},
+      "description": "Editable WhatsApp ops templates (guide/admin only)."
+    },
+    "/dailyNotes/{noteId}": {
+      "schema": {"$ref": "#/entities/DailyNote"},
+      "description": "Daily note per user per IST day (owner/guide/admin read; server writes)."
+    },
+    "/moods/{moodId}": {
+      "schema": {"$ref": "#/entities/Mood"},
+      "description": "One-tap daily mood check per user per IST day (owner/guide/admin read; server writes)."
+    },
+    "/asks/{askId}": {
+      "schema": {"$ref": "#/entities/Ask"},
+      "description": "Ask Divtara questions, off-topic redirects, and grounded answers (owner/guide/admin read; server writes)."
+    },
+    "/guideNotes/{uid}": {
+      "schema": {"$ref": "#/entities/GuideNote"},
+      "description": "Private guide/admin notes for a client (guide/admin only; end-users cannot read or write)."
+    },
+    "/refundRequests/{requestId}": {
+      "schema": {"$ref": "#/entities/RefundRequest"},
+      "description": "Placeholder refund request records marked by guide/admin (no payment action)."
     }
   }
 }

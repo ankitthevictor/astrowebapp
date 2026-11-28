@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import express from 'express';
 import http from 'http';
 import path from 'path';
@@ -42,6 +43,12 @@ async function startServer() {
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {
+    const hasGeminiKey = Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim());
+    const hasAnthropicKey = Boolean(
+      process.env.ANTHROPIC_API_KEY && process.env.ANTHROPIC_API_KEY.trim()
+    );
+    console.log(`gemini key present: ${hasGeminiKey ? 'yes' : 'no'}`);
+    console.log(`anthropic key present: ${hasAnthropicKey ? 'yes' : 'no'}`);
     console.log(`${BRAND_NAME} server listening on http://localhost:${PORT}`);
   });
 }

@@ -70,16 +70,33 @@ export const ServicesTab: React.FC = () => {
               <button
                 type="button"
                 className="li"
-                onClick={() => showToast('A 7-day streak unlocks a free Timing Check')}
+                onClick={() => {
+                  const unlocked = Boolean(
+                    state.dailyStatus?.timingCheckUnlocked || currentStreak >= 7
+                  );
+                  if (unlocked) {
+                    openOverlay('report:timing');
+                  } else {
+                    showToast('A 7-day streak unlocks a free Timing Check');
+                  }
+                }}
               >
                 <span className="ib">
                   <Icon name="bell" />
                 </span>
                 <span>
                   <b>Streak reward</b>
-                  <span className="d">Day 7: a free Timing Check</span>
+                  <span className="d">
+                    {state.dailyStatus?.timingCheckUnlocked || currentStreak >= 7
+                      ? 'Unlocked: tap to view your free Timing Check'
+                      : 'Day 7: a free Timing Check'}
+                  </span>
                 </span>
-                <span className="chip g">{currentStreak}/7</span>
+                {state.dailyStatus?.timingCheckUnlocked || currentStreak >= 7 ? (
+                  <span className="chip ok">Unlocked</span>
+                ) : (
+                  <span className="chip g">{Math.min(7, currentStreak)}/7</span>
+                )}
               </button>
             </div>
           </div>
@@ -141,29 +158,34 @@ export const ServicesTab: React.FC = () => {
           <div className="h2">Reports</div>
           <div className="sec" style={{marginTop: '6px'}}>
             <div className="card lst fitwide">
-              {data.reports.map((report) => (
-                <button
-                  key={report.key}
-                  type="button"
-                  className="li"
-                  onClick={() => openOverlay(`report:${report.key}`)}
-                >
-                  <span className="ib">
-                    <Icon name={report.icon} />
-                  </span>
-                  <span>
-                    <b>{report.title}</b>
-                    <span className="d">{report.desc}</span>
-                  </span>
-                  <span className="pr">
-                    {state.owned[report.key] ? (
-                      <span className="chip ok">Added</span>
-                    ) : (
-                      report.price
-                    )}
-                  </span>
-                </button>
-              ))}
+              {data.reports.map((report) => {
+                const unlockedByStreak =
+                  report.key === 'timing' &&
+                  Boolean(state.dailyStatus?.timingCheckUnlocked || currentStreak >= 7);
+                return (
+                  <button
+                    key={report.key}
+                    type="button"
+                    className="li"
+                    onClick={() => openOverlay(`report:${report.key}`)}
+                  >
+                    <span className="ib">
+                      <Icon name={report.icon} />
+                    </span>
+                    <span>
+                      <b>{report.title}</b>
+                      <span className="d">{report.desc}</span>
+                    </span>
+                    <span className="pr">
+                      {state.owned[report.key] || unlockedByStreak ? (
+                        <span className="chip ok">{unlockedByStreak ? 'Unlocked' : 'Added'}</span>
+                      ) : (
+                        report.price
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 

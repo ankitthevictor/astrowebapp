@@ -1,4 +1,4 @@
-import {deleteUser} from 'firebase/auth';
+import {deleteUser, signOut} from 'firebase/auth';
 import {
   Timestamp,
   addDoc,
@@ -11,7 +11,6 @@ import {
   query,
   serverTimestamp,
   setDoc,
-  updateDoc,
   where,
   writeBatch,
 } from 'firebase/firestore';
@@ -20,7 +19,7 @@ import type {BirthPlace, FirestoreUserProfile} from '../types/divtara';
 import {OperationType, auth, db, handleFirestoreError} from './firebase';
 import {CONSENT_POLICY_VERSION, type SanitizedProfileFields} from './validation';
 
-const USER_SUBCOLLECTIONS = ['consentLogs', 'dailyNotes', 'plans', 'asks'] as const;
+const USER_SUBCOLLECTIONS = ['consentLogs', 'dailyNotes', 'plans', 'asks', 'fcmTokens'] as const;
 
 function timestampToIso(value: unknown): string | null {
   if (value instanceof Timestamp) {
@@ -133,23 +132,43 @@ export async function saveUserConsent(
   return created;
 }
 
+export function buildOnboardingUpdatePayload(fields: SanitizedProfileFields) {
+  return {
+    name: fields.name,
+    birthDate: fields.birthDate,
+    birthTime: fields.birthTime,
+    timeConfidence: fields.timeConfidence,
+    birthPlace: fields.birthPlace,
+    situation: fields.situation,
+    contextAnswers: fields.contextAnswers,
+    note: fields.note,
+    onboardingCompleted: true,
+    updatedAt: serverTimestamp(),
+  };
+}
+
+export function buildProfileEditPayload(fields: SanitizedProfileFields) {
+  return {
+    name: fields.name,
+    birthDate: fields.birthDate,
+    birthTime: fields.birthTime,
+    timeConfidence: fields.timeConfidence,
+    birthPlace: fields.birthPlace,
+    situation: fields.situation,
+    contextAnswers: fields.contextAnswers,
+    note: fields.note,
+    updatedAt: serverTimestamp(),
+  };
+}
+
 export async function saveOnboardingProfile(
   uid: string,
   fields: SanitizedProfileFields
 ): Promise<FirestoreUserProfile> {
   const path = `users/${uid}`;
   try {
-    await updateDoc(doc(db, 'users', uid), {
-      name: fields.name,
-      birthDate: fields.birthDate,
-      birthTime: fields.birthTime,
-      timeConfidence: fields.timeConfidence,
-      birthPlace: fields.birthPlace,
-      situation: fields.situation,
-      contextAnswers: fields.contextAnswers,
-      note: fields.note,
-      onboardingCompleted: true,
-      updatedAt: serverTimestamp(),
+    await setDoc(doc(db, 'users', uid), buildOnboardingUpdatePayload(fields), {
+      merge: true,
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
@@ -168,16 +187,8 @@ export async function updateUserProfile(
 ): Promise<FirestoreUserProfile> {
   const path = `users/${uid}`;
   try {
-    await updateDoc(doc(db, 'users', uid), {
-      name: fields.name,
-      birthDate: fields.birthDate,
-      birthTime: fields.birthTime,
-      timeConfidence: fields.timeConfidence,
-      birthPlace: fields.birthPlace,
-      situation: fields.situation,
-      contextAnswers: fields.contextAnswers,
-      note: fields.note,
-      updatedAt: serverTimestamp(),
+    await setDoc(doc(db, 'users', uid), buildProfileEditPayload(fields), {
+      merge: true,
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
@@ -304,5 +315,11 @@ export async function deleteAllUserData(uid: string): Promise<void> {
     handleFirestoreError(error, OperationType.DELETE, userPath);
   }
 
-  await deleteUser(currentUser);
+  try {
+    await deleteUser(currentUser);
+  } catch {
+    // If Firebase Auth requires recent login before deleting the auth record,
+    // still sign out cleanly after all Firestore data has been erased.
+    await signOut(auth);
+  }
 }

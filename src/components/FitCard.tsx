@@ -2,8 +2,29 @@ import React, {useState} from 'react';
 import {useAppStore} from '../store/useAppStore';
 
 export const FitCard: React.FC<{checkLine: string}> = ({checkLine}) => {
-  const {state, setFit} = useAppStore();
+  const {state, setFit, submitFitFeedback} = useAppStore();
   const [feedback, setFeedback] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleYes = async () => {
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      await submitFitFeedback('yes', '', checkLine);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSendNote = async () => {
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      await submitFitFeedback('no', feedback, checkLine);
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   if (state.fit === 'yes') {
     return (
@@ -29,6 +50,7 @@ export const FitCard: React.FC<{checkLine: string}> = ({checkLine}) => {
           <input
             className="inp"
             value={feedback}
+            maxLength={400}
             onChange={(e) => setFeedback(e.target.value)}
             placeholder="A few words"
           />
@@ -37,9 +59,10 @@ export const FitCard: React.FC<{checkLine: string}> = ({checkLine}) => {
           type="button"
           className="btn"
           style={{marginTop: '10px'}}
-          onClick={() => setFit('sent')}
+          disabled={submitting}
+          onClick={handleSendNote}
         >
-          Send to my guide
+          {submitting ? 'Sending…' : 'Send to my guide'}
         </button>
       </div>
     );
@@ -56,7 +79,8 @@ export const FitCard: React.FC<{checkLine: string}> = ({checkLine}) => {
           type="button"
           className="btn gold"
           style={{padding: '12px', minHeight: '44px'}}
-          onClick={() => setFit('yes')}
+          disabled={submitting}
+          onClick={handleYes}
         >
           Yes, it fits
         </button>
@@ -64,6 +88,7 @@ export const FitCard: React.FC<{checkLine: string}> = ({checkLine}) => {
           type="button"
           className="btn line"
           style={{padding: '12px', minHeight: '44px'}}
+          disabled={submitting}
           onClick={() => setFit('no')}
         >
           Not quite
